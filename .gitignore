@@ -1,0 +1,17 @@
+# The signing key stays on your own computer
+*.jks
+*.pass
+*.keystore
+
+# Made by building and testing
+*.exe
+*.apk
+*.log
+/tempest
+/android/gen/
+/android/obj/
+/android/out/
+/android/assets/
+/android/stubsobj/
+/test/cls/
+/*.png

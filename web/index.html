@@ -1,0 +1,51 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<title>Tempest</title>
+<link rel="icon" href="icon.png">
+<meta name="viewport" content="width=device-width,initial-scale=1,maximum-scale=1">
+<link rel="stylesheet" href="style.css">
+</head>
+<body>
+<main id="shelf">
+  <header><img src="logo.webp" alt=""><h1>Tempest</h1><button id="sync" class="edge">Sync</button></header>
+  <div id="start"><button id="open" class="fill">Open a PDF or picture</button><button id="fresh" class="edge">New notebook</button><input id="file" type="file" accept="application/pdf,.pdf,image/*" multiple hidden><input id="find" type="search" placeholder="Find a name or tab" aria-label="Find a name or tab" autocomplete="off"></div>
+  <div id="folders"></div>
+  <div id="hits"></div>
+  <p id="none" hidden></p>
+  <ul id="books"></ul>
+  <button id="bin" hidden></button>
+  <p id="where"></p>
+</main>
+
+<section id="desk" hidden aria-label="Open document">
+  <div id="view" tabindex="-1"><div id="roll"></div></div>
+  <div id="top">
+    <button id="back" aria-label="Back to the shelf"></button>
+    <input id="name" aria-label="Name" autocomplete="off" spellcheck="false">
+    <button id="mark" aria-label="Add a bookmark tab" title="Bookmark tab"></button>
+    <button id="count" aria-label="Pages"></button>
+    <button id="more" aria-label="Settings" aria-expanded="false"></button>
+  </div>
+  <button id="moon" aria-pressed="false" aria-label="Hide the tools"><img src="seal.webp" alt=""></button>
+  <div id="tabs" aria-label="Bookmark tabs"></div>
+  <input id="image" type="file" accept="image/*" hidden>
+  <div id="opts" hidden></div>
+  <div id="bar" role="toolbar" aria-label="Tools"></div>
+  <div id="menu" hidden></div>
+  <aside id="pages" hidden aria-label="Pages"></aside>
+</section>
+
+<div id="ask" hidden></div>
+<div id="toast" role="status" hidden></div>
+<script src="paper.js"></script>
+<script src="draw.js"></script>
+<script src="words.js"></script>
+<script src="sync.js"></script>
+<script src="merge.js"></script>
+<script src="keep.js"></script>
+<script src="topdf.js"></script>
+<script src="start.js"></script>
+</body>
+</html>
