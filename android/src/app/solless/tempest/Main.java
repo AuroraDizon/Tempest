@@ -288,6 +288,9 @@ public class Main extends Activity {
         }
 
         /* one question to the home server; the answer waits in a file, and the page is told */
+        @JavascriptInterface public void find(final int id) {
+            pool.execute(new Runnable() { public void run() { js("netDone(" + id + "," + Find.servers(47931) + ")"); } });
+        }
         @JavascriptInterface public void net(final int id, final String ask) {
             pool.execute(new Runnable() { public void run() { js("netDone(" + id + "," + Away.reach(new File(getCacheDir(), "net"), id, ask) + ")"); } });
         }

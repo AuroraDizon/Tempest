@@ -112,3 +112,4 @@ h1{font:400 44px/1 Fell,Garamond,serif;margin:0}
 .quiet{color:var(--soft)}header #sync{margin-left:auto}
 #ask .secret{color:var(--ink);font-size:24px;line-height:1.5;user-select:text;-webkit-user-select:text}#ask .bad{color:#f0a08c;margin:10px 0 0}#ask .bad:empty{display:none}#ask input+input{margin-top:10px}
 #view.turning{overflow:hidden}
+.at{color:var(--soft);overflow-wrap:anywhere}

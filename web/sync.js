@@ -9,6 +9,8 @@
 //   await s.put(path,bytes,rev)    {ok:true,rev}, or {ok:false,rev,bytes} with what is there now (bytes null: removed).
 //                                  rev is the one you built on, 0 for something new
 //   await s.remove(path,rev)       the same answers
+//   await s.seek(addresses,find)   nothing answers any more? Tries these addresses, then those that find() sees on the
+//                                  home network; true when one is the right server: s.address is then the new one
 //
 // Errors carry .why: 'offline', 'words' (not known there), 'code' (wrong server code), 'full', 'server'.
 // Nothing is kept here: remember the address, the words, since and the revs yourself. Several can be open at once.
@@ -37,7 +39,7 @@ const Sync=(()=>{
     return{id:hex(await part('space',128)),raw,sign:await hmacKey(raw,['sign']),name:await hmacKey(await part('name',256),['sign']),box:await C.importKey('raw',await part('box',256),'AES-GCM',false,['encrypt','decrypt'])};
   }
   async function open({address,words,net}){
-    const at=site(address),k=await keys(words),names=new Map();let off=0; // off: how far this device's clock is from the server's
+    let at=site(address);const k=await keys(words),names=new Map();let off=0; // off: how far this device's clock is from the server's
     const nameOf=async p=>{if(!names.has(p))names.set(p,hex(await C.sign('HMAC',k.name,te.encode(p))).slice(0,32));return names.get(p)};
     const reach=async q=>{try{return await net(q)}catch(e){throw oops('offline',e.message)}};
     async function ask(method,path,{base='',meta='',body=null,timeout=15000}={}){
@@ -46,7 +48,7 @@ const Sync=(()=>{
         const t=String(Date.now()+off),url=`/v1/${k.id}/${path}`,sign=hex(await C.sign('HMAC',k.sign,te.encode([method,url,t,base,meta,hash].join('\n'))));
         const headers={'X-Time':t,'X-Sign':sign};if(base!=='')headers['X-Base']=String(base);if(meta)headers['X-Meta']=meta;if(hash)headers['X-Hash']=hash;
         const r=await reach({method,url:at+url,headers,body,timeout});
-        if(r.status===200)return r;
+        if(r.status===200)return{...r,sign};
         let j={};try{j=JSON.parse(td.decode(r.bytes))}catch{}
         if(!r.headers['x-time'])throw oops('offline','Something else answers at that address.');
         if(j.error==='time'&&!i){off=+r.headers['x-time']-Date.now();continue}
@@ -57,7 +59,12 @@ const Sync=(()=>{
       }
     }
     const json=r=>JSON.parse(td.decode(r.bytes));
-    const s={id:k.id,address:at,
+    const s={id:k.id,get address(){return at},
+      async seek(addresses,find){const was=at,own=addresses.filter(Boolean).map(site),tried=new Set([was]);
+        // a server that was only found, not typed, must prove that it knows this space's key
+        const right=async(a,typed)=>{if(tried.has(a))return false;tried.add(a);at=a;try{const r=await ask('GET','changes?since=0',{timeout:6000});if(typed||r.headers['x-proof']===hex(await C.sign('HMAC',k.sign,te.encode('proof\n'+r.sign))))return true}catch{}at=was;return false};
+        for(const a of own)if(await right(a,true))return true;
+        for(const a of await find().catch(()=>[]))if(await right(site(a),false))return true;return false},
       async hello(){const r=await reach({method:'GET',url:at+'/hello',headers:{},body:null,timeout:6000});let j;try{j=json(r)}catch{}if(j?.app!=='solless-sync')throw oops('offline','Something else answers at that address.');return j},
       async start(code){
         const c=tidyCode(code),g=await C.importKey('raw',await C.digest('SHA-256',te.encode('solless-sync code\n'+c)),'AES-GCM',false,['encrypt']);

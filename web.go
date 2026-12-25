@@ -21,6 +21,8 @@ import (
 	"strings"
 	"sync"
 	"time"
+
+	"tempest/synchome"
 )
 
 //go:embed web
@@ -28,6 +30,7 @@ var webFS embed.FS
 
 type App struct {
 	shelf Shelf
+	home  *synchome.Home // the switch "Use this PC to sync my devices"
 	port  int
 	token string
 
@@ -42,7 +45,7 @@ type App struct {
 func newID(n int) string { b := make([]byte, n); rand.Read(b); return hex.EncodeToString(b) }
 
 func newApp(dir, copies string) *App {
-	return &App{shelf: Shelf{dir: dir, copies: copies}, token: newID(24), tickets: map[string]time.Time{}, windows: map[chan struct{}]bool{}, seen: time.Now().Add(time.Minute)}
+	return &App{home: synchome.NewHome(), shelf: Shelf{dir: dir, copies: copies}, token: newID(24), tickets: map[string]time.Time{}, windows: map[chan struct{}]bool{}, seen: time.Now().Add(time.Minute)}
 }
 
 type pong struct {
@@ -166,6 +169,8 @@ func (a *App) files_(w http.ResponseWriter, r *http.Request, p string) {
 	switch {
 	case p == "/_net":
 		a.net(w, r)
+	case p == "/_home" || p == "/_find":
+		a.home.ServeHTTP(w, r)
 	case p == "/_live": // held open by the window for as long as it lives
 		a.live(w, r)
 	case p == "/_in/":

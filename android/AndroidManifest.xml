@@ -1,6 +1,6 @@
 <?xml version="1.0" encoding="utf-8"?>
 <manifest xmlns:android="http://schemas.android.com/apk/res/android"
-    package="app.solless.tempest" android:versionCode="3" android:versionName="1.2.0">
+    package="app.solless.tempest" android:versionCode="4" android:versionName="1.3.0">
     <uses-sdk android:minSdkVersion="29" android:targetSdkVersion="35" />
     <!-- Only for syncing with a home server, if one is set up. What is sent is locked by the app itself, so the server needs no https. -->
     <uses-permission android:name="android.permission.INTERNET" />

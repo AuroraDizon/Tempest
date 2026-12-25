@@ -8,6 +8,6 @@ A PDF notebook for your pen, on Android and Windows. Made by Solless.
 - Only the pen writes, unless you let your finger; a finger turns the pages
 - Keeps a PDF copy with your writing on it
 
-Everything stays on your own devices. If you want the same notebooks on several of them, they can sync through [Solless Sync](https://github.com/AuroraDizon/SollessSync), a small program on a computer at home that only ever sees locked data. [Neptune](https://github.com/AuroraDizon/Neptune), the novel-writing app, can show your notebooks beside the page.
+Everything stays on your own devices. If you want the same notebooks on several of them, one Windows PC at home can sync them: turn on "Use this PC to sync my devices" there, and the others find it on your home network. [Solless Sync](https://github.com/AuroraDizon/SollessSync) does the same on a home server. Either way, that computer passes along locked data. [Neptune](https://github.com/AuroraDizon/Neptune), the novel-writing app, can show your notebooks beside the page.
 
 To build it yourself, see [BUILDING.md](BUILDING.md). The licenses of others' works are in web/fonts, web/vendor and web/words-LICENSE.txt.

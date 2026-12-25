@@ -12,6 +12,7 @@ public class Fake {
             byte[] body = readAll(x.getRequestBody());
             try {
                 if (p.equals("/_b/net")) { String[] q = new String(body, "UTF-8").split("\n", 2); in = Shelf.text(Away.reach(new File(dir, "net"), Integer.parseInt(q[0]), q[1])); }
+                else if (p.equals("/_b/find")) in = Shelf.text(Find.servers(Integer.parseInt(System.getProperty("port", "47931"))));
                 else if (p.startsWith("/_b/")) { in = Shelf.text(call(s, docs, p.substring(4), x.getRequestHeaders().getFirst("X-Arg"), body)); }
                 else if (p.startsWith("/_net/")) in = new FileInputStream(new File(dir, "net/" + p.substring(6) + ".in"));
                 else if (p.equals("/_data/")) { in = Shelf.text("[\"" + String.join("\",\"", s.list()) + "\"]"); if (s.list().isEmpty()) in = Shelf.text("[]"); }

@@ -37,6 +37,10 @@ async function net({method,url,headers,body,timeout}){
     if(body)await alone(async()=>{if(!Droid.begin('_net/'+id))throw Error('full');await pieces(new Blob([body]),s=>Droid.more(s));if(!Droid.done())throw Error('full')});
     const r=await new Promise(k=>{asked.set(id,k);Droid.net(id,JSON.stringify({method,url,headers,timeout,body:!!body}))});if(!r)throw Error('nothing answers');
     return{...r,bytes:new Uint8Array(await(await fetch('/_net/'+id)).arrayBuffer())}}finally{Droid.netDrop(id)}}
+// home servers that answer on this network
+const find=async()=>Droid?new Promise(k=>{const id=++askedN;asked.set(id,k);Droid.find(id)}):(await fetch('/_find')).json();
+// Windows only: this PC as the home server (synchome/home.go). what: on, off, allow
+const home=async what=>{if(Droid)return{};const r=await fetch('/_home'+(what?'?do='+what:''),{method:what?'POST':'GET'});if(!r.ok)throw Error((await r.text()).trim());return r.json()};
 let settings={},setT;
 const pref={get(k,d){return settings[k]??d},set(k,v){if(JSON.stringify(settings[k])===JSON.stringify(v))return;settings[k]=v;clearTimeout(setT);setT=setTimeout(pref.now,300)},now(){clearTimeout(setT);setT=0;try{Promise.resolve(Keep.text('settings.json',JSON.stringify(settings))).catch(()=>{})}catch{}}};
 
