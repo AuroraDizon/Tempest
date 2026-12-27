@@ -2,6 +2,7 @@
 # Builds Tempest.apk. Needs (Debian/Ubuntu): sudo apt install aapt aapt2 apksigner zipalign dalvik-exchange android-sdk-platform-23 default-jdk
 # Signing: put your own key in android/key.jks (password in android/key.pass or KEYSTORE_PASS), or one is made the first time.
 set -e
+echo "This can't put ML Kit in the app. Use android/build.py (see BUILDING.md)."; exit 1
 J=/usr/lib/android-sdk/platforms/android-23/android.jar
 # The app targets Android 15 (API 35). Its
 # resources are linked against Android 14's resource table:

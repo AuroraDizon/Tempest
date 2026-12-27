@@ -10,7 +10,7 @@
 <body>
 <main id="shelf">
   <header><img src="logo.webp" alt=""><h1>Tempest</h1><button id="sync" class="edge">Sync</button></header>
-  <div id="start"><button id="open" class="fill">Open a PDF or picture</button><button id="fresh" class="edge">New notebook</button><input id="file" type="file" accept="application/pdf,.pdf,image/*" multiple hidden><input id="find" type="search" placeholder="Find a name or tab" aria-label="Find a name or tab" autocomplete="off"></div>
+  <div id="start"><button id="open" class="fill">Open a PDF or picture</button><button id="fresh" class="edge">New notebook</button><button id="lib" class="edge">Library</button><input id="file" type="file" accept="application/pdf,.pdf,image/*" multiple hidden><input id="find" type="search" placeholder="Find a name, tab or words" aria-label="Find a name, a tab or words you wrote" autocomplete="off"></div>
   <div id="folders"></div>
   <div id="hits"></div>
   <p id="none" hidden></p>
@@ -37,15 +37,27 @@
   <aside id="pages" hidden aria-label="Pages"></aside>
 </section>
 
+<section id="library" hidden aria-label="Library">
+  <header><button id="libback" aria-label="Back to the shelf"></button><h1>Library</h1><button id="libadd" class="edge" hidden>Add to the library</button><input id="libfile" type="file" accept="application/pdf,.pdf,image/png,image/jpeg" multiple hidden></header>
+  <div id="libbody"></div>
+</section>
+<section id="reader" hidden aria-label="Reading">
+  <header><button id="readback" aria-label="Close"></button><b id="readname"></b><span id="readat" role="status"></span><button id="readout" aria-label="Smaller">−</button><button id="readin" aria-label="Larger">+</button><button id="readcopy" class="fill"></button></header>
+  <div id="leafs" tabindex="0"></div>
+</section>
 <div id="ask" hidden></div>
 <div id="toast" role="status" hidden></div>
 <script src="paper.js"></script>
 <script src="draw.js"></script>
 <script src="words.js"></script>
 <script src="sync.js"></script>
+<script src="library.js"></script>
 <script src="merge.js"></script>
 <script src="keep.js"></script>
+<script src="read.js"></script>
 <script src="topdf.js"></script>
+<script src="warp.js"></script>
+<script src="shelflib.js"></script>
 <script src="start.js"></script>
 </body>
 </html>

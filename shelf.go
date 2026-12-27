@@ -22,11 +22,24 @@ type Shelf struct {
 }
 
 var (
-	goodID   = regexp.MustCompile(`^[A-Za-z0-9-]{1,40}$`)
-	goodPath = regexp.MustCompile(`^(settings\.json|[A-Za-z0-9-]{1,40}/(notebook\.json|cover\.jpg|(pages|files|pics|base)/[A-Za-z0-9-]{1,60}\.(json|pdf|png|jpg)))$`)
+	goodID     = regexp.MustCompile(`^[A-Za-z0-9-]{1,40}$`)
+	goodMoment = regexp.MustCompile(`^warp-[A-Za-z0-9-]{1,35}/(pages|base)/[A-Za-z0-9-]{1,60}\.json$`) // of Time warp (warp.js): the only single files that are ever deleted
+	goodPath   = regexp.MustCompile(`^(settings\.json|[A-Za-z0-9-]{1,40}/(notebook\.json|cover\.jpg|(pages|files|pics|base)/[A-Za-z0-9-]{1,60}\.(json|pdf|png|jpg)))$`)
 )
 
 func (s *Shelf) books() string { return filepath.Join(s.dir, "notebooks") }
+
+// home is where a notebook's folder is. Time warp's moments (warp-<notebook>) and what's kept of the
+// library aren't notebooks, and stay apart from them.
+func (s *Shelf) home(id string) string {
+	if strings.HasPrefix(id, "warp-") {
+		return filepath.Join(s.dir, "warp")
+	}
+	if id == "library" {
+		return s.dir
+	}
+	return s.books()
+}
 
 func (s *Shelf) path(name string) string {
 	if !goodPath.MatchString(name) {
@@ -35,7 +48,8 @@ func (s *Shelf) path(name string) string {
 	if name == "settings.json" {
 		return filepath.Join(s.dir, name)
 	}
-	return filepath.Join(s.books(), filepath.FromSlash(name))
+	id, _, _ := strings.Cut(name, "/")
+	return filepath.Join(s.home(id), filepath.FromSlash(name))
 }
 
 func (s *Shelf) list() []string {
@@ -108,7 +122,7 @@ func write(name string, r io.Reader, size int64) error {
 	return err
 }
 
-func (s *Shelf) drop(id string) error { return os.RemoveAll(filepath.Join(s.books(), id)) }
+func (s *Shelf) drop(id string) error { return os.RemoveAll(filepath.Join(s.home(id), id)) }
 
 // ---- the ordinary PDF copies
 

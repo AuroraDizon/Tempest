@@ -62,6 +62,13 @@ type Server struct {
 	home      bool // run by Tempest or Neptune, not by hand
 	mu        sync.Mutex
 	spaces    map[string]*Space
+
+	Library string // a folder of PDFs to show, or "" for none (library.go)
+	Backup  string // where backups go; "" is a folder beside the rest, on the same disk (backup.go)
+	every   time.Duration
+	lib     library
+	stateMu sync.Mutex
+	state   State
 }
 
 // Open reads the folder everything is kept in, and makes it the first time.
@@ -261,6 +268,13 @@ func (s *Server) ServeHTTP(w http.ResponseWriter, r *http.Request) {
 		p.changes(w, r)
 	case parts[2] == "i" && len(parts) == 4 && goodName.MatchString(parts[3]):
 		p.item(w, r, parts[3], hash, base, meta)
+	case parts[2] == "lib" && (r.Method == "GET" || r.Method == "PUT" && len(parts) == 5 && parts[3] == "add"):
+		s.serveLibrary(w, r, p, id, parts[3:])
+	case parts[2] == "backup" && len(parts) == 3 && r.Method == "GET":
+		s.stateMu.Lock()
+		at, bad := s.state.BackupAt, s.state.BackupError != ""
+		s.stateMu.Unlock()
+		say(w, 200, map[string]any{"at": max(at.UnixMilli(), 0), "bad": bad, "apart": s.Backup != ""})
 	default:
 		no(w, 404, "Nothing here.")
 	}

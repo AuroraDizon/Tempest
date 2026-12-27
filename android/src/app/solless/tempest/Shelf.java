@@ -19,6 +19,8 @@ import java.util.regex.Pattern;
 class Shelf {
     static final Pattern ID = Pattern.compile("[A-Za-z0-9-]{1,40}");
     static final Pattern PATH = Pattern.compile("settings\\.json|[A-Za-z0-9-]{1,40}/(notebook\\.json|cover\\.jpg|(pages|files|pics|base)/[A-Za-z0-9-]{1,60}\\.(json|pdf|png|jpg))");
+    /* a moment of Time warp (warp.js): the only single files that are ever deleted */
+    static final Pattern MOMENT = Pattern.compile("warp-[A-Za-z0-9-]{1,35}/(pages|base)/[A-Za-z0-9-]{1,60}\\.json");
     final File dir, books;
 
     Shelf(File dir) { this.dir = dir; books = new File(dir, "notebooks"); }
@@ -26,8 +28,11 @@ class Shelf {
     /* the file for a name the page asked for, or null if it isn't a name it may use */
     File path(String name) {
         if (name == null || !PATH.matcher(name).matches()) return null;
-        return name.equals("settings.json") ? new File(dir, name) : new File(books, name);
+        return name.equals("settings.json") ? new File(dir, name) : new File(home(name), name);
     }
+
+    /* moments of Time warp and what's kept of the library aren't notebooks, and stay apart from them */
+    File home(String name) { return name.startsWith("warp-") ? new File(dir, "warp") : name.equals("library") || name.startsWith("library/") ? dir : books; }
 
     List<String> list() {
         List<String> out = new ArrayList<String>();

@@ -18,6 +18,7 @@ is('name here, folder there',(({name,folder})=>[name,folder])(M.book({name:'a',p
 is('put back',M.book({name:'a',gone:5,pages:o},{name:'a',pages:o},{name:'a',gone:5,pages:o}).gone??null,null);
 const L=[{id:'1',name:'L1'}];is('layers on both',M.book(B([pg('1',{layers:L})]),B([pg('1',{layers:[...L,{id:'m',name:'M'}]})]),B([pg('1',{layers:[{id:'1',name:'Low'},{id:'t',name:'T'}]})])).pages[0].layers.map(l=>l.name),['Low','M','T']);
 is('tabs on both',M.book(B(o),B([pg('1',{tabs:[{name:'x',c:'1'}]}),o[1],o[2]]),B([pg('1',{tabs:[{name:'y',c:'1'}]}),o[1],o[2]])).pages[0].tabs.map(t=>t.name).sort(),['x','y']);
+is('words read on one, a tab added on the other',(p=>[p.text,p.tabs.length])(M.book(B(o),B([pg('1',{text:[{k:'a',v:'storm'}]}),o[1],o[2]]),B([pg('1',{tabs:[{name:'y',c:'1'}]}),o[1],o[2]])).pages[0]),[[{k:'a',v:'storm'}],1]);
 is('first meeting',pi(M.book(undefined,B(o),B(o))),'123');
 // both ways round give the same things
 for(let k=0;k<3000;k++){const r=n=>Math.floor(Math.random()*n),base=[...Array(r(6))].map((_,i)=>s('b'+i)),side=p=>{const l=base.filter(()=>r(4)).map(x=>r(4)?x:s(x.id,p));for(let i=r(3);i--;)l.push(s(p+''+i));return l},m=side(1),t=side(2),Q=M.prints(base),x=M.things(Q,m,t),again=M.things(M.prints(t),x,t);

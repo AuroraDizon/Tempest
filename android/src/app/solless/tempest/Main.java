@@ -51,7 +51,7 @@ import java.util.Map;
 
 /*
  * Tempest for Android. The app's pages are inside the APK and are served at an address that Google
- * keeps free for this. The only thing reached outside is the home server for syncing, if there is one. This class keeps the files, takes PDFs
+ * keeps free for this. What's reached outside: the home server for syncing, if there is one, and Google, by ML Kit (Read.java). This class keeps the files, takes PDFs
  * that other apps hand over, and puts the finished PDFs in Documents/Tempest.
  */
 public class Main extends Activity {
@@ -218,7 +218,8 @@ public class Main extends Activity {
             if (w == null) return false;
             try { w.done(); return true; } catch (IOException e) { Log.w(TAG, e); w.stop(); return false; } finally { w = null; }
         }
-        @JavascriptInterface public void drop(String id) { if (Shelf.ID.matcher(id).matches()) Shelf.drop(new File(shelf.books, id)); }
+        @JavascriptInterface public void bin(String name) { if (Shelf.MOMENT.matcher(name).matches()) shelf.path(name).delete(); }
+        @JavascriptInterface public void drop(String id) { if (Shelf.ID.matcher(id).matches()) Shelf.drop(new File(shelf.home(id), id)); }
 
         @JavascriptInterface public boolean copyBegin(String id, String folder, String name) {
             if (!Shelf.ID.matcher(id).matches()) return false;
@@ -293,6 +294,10 @@ public class Main extends Activity {
         }
         @JavascriptInterface public void net(final int id, final String ask) {
             pool.execute(new Runnable() { public void run() { js("netDone(" + id + "," + Away.reach(new File(getCacheDir(), "net"), id, ask) + ")"); } });
+        }
+        /* handwriting to words */
+        @JavascriptInterface public void read(final int id, final String ask) {
+            pool.execute(new Runnable() { public void run() { js("netDone(" + id + "," + Read.answer(ask).replace("\u2028", "\\u2028").replace("\u2029", "\\u2029") + ")"); } });
         }
         @JavascriptInterface public void netDrop(int id) {
             new File(getCacheDir(), "net/" + id + ".in").delete();

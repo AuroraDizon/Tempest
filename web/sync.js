@@ -9,6 +9,12 @@
 //   await s.put(path,bytes,rev)    {ok:true,rev}, or {ok:false,rev,bytes} with what is there now (bytes null: removed).
 //                                  rev is the one you built on, 0 for something new
 //   await s.remove(path,rev)       the same answers
+//   await s.library()              {files:[{i,p,s,v,h}],other,ready}: the PDFs and pictures in the server's library folder;
+//                                  null when it has none, or is too old for it (library.go says what the letters are)
+//   await s.piece(file,at,n)       n bytes of one, from at (at most 4 MB); null when it has changed or gone
+//   await s.add(blob,{name,folder},tell)  puts a new file in the library; {p,had}: where it is, and whether it was there already.
+//                                  It never replaces one. tell(0..1) says how far it is
+//   await s.backup()               {at,bad,apart}: the server's last backup; null when it's too old for that
 //   await s.seek(addresses,find)   nothing answers any more? Tries these addresses, then those that find() sees on the
 //                                  home network; true when one is the right server: s.address is then the new one
 //
@@ -36,7 +42,8 @@ const Sync=(()=>{
     const seed=await C.deriveBits({name:'PBKDF2',hash:'SHA-256',iterations:600000,salt:te.encode('solless-sync words 1')},await C.importKey('raw',te.encode(tidy(words)),'PBKDF2',false,['deriveBits']),256);
     const k=await C.importKey('raw',seed,'HKDF',false,['deriveBits']),part=async(info,n)=>new Uint8Array(await C.deriveBits({name:'HKDF',hash:'SHA-256',salt:new Uint8Array(32),info:te.encode('solless-sync '+info)},k,n));
     const raw=await part('sign',256);
-    return{id:hex(await part('space',128)),raw,sign:await hmacKey(raw,['sign']),name:await hmacKey(await part('name',256),['sign']),box:await C.importKey('raw',await part('box',256),'AES-GCM',false,['encrypt','decrypt'])};
+    const lib=await C.importKey('raw',await C.sign('HMAC',await hmacKey(raw,['sign']),te.encode('library')),'AES-GCM',false,['encrypt','decrypt']);
+    return{lib,id:hex(await part('space',128)),raw,sign:await hmacKey(raw,['sign']),name:await hmacKey(await part('name',256),['sign']),box:await C.importKey('raw',await part('box',256),'AES-GCM',false,['encrypt','decrypt'])};
   }
   async function open({address,words,net}){
     let at=site(address);const k=await keys(words),names=new Map();let off=0; // off: how far this device's clock is from the server's
@@ -75,6 +82,14 @@ const Sync=(()=>{
         return{since:r.seq,restarted:r.from<since,items}},
       async get(path){const n=await nameOf(path),r=await ask('GET','i/'+n,{timeout:120000});if(r.gone)return null;return{bytes:await unlock(k.box,r.bytes,n),rev:+r.headers['x-rev']}},
       async put(path,bytes,rev){const n=await nameOf(path),r=await ask('PUT','i/'+n,{base:rev,meta:b64(await lock(k.box,te.encode(JSON.stringify({p:path})),n+' name')),body:await lock(k.box,bytes,n),timeout:300000});return r.changed?now(path):{ok:true,rev:json(r).rev}},
+      async library(){let r;try{r=await ask('GET','lib',{timeout:60000})}catch(e){if(e.message==='no library'||e.message==='Nothing here.')return null;throw e}return JSON.parse(td.decode(await unlock(k.lib,r.bytes,r.sign)))},
+      async piece(f,at,n){const r=await ask('GET',`lib/${f.i}?v=${f.v}&at=${at}&n=${n}`,{timeout:60000});return r.gone||r.changed?null:unlock(k.lib,r.bytes,r.sign)},
+      async add(blob,{name,folder=''},tell=()=>{}){
+        const id=hex(crypto.getRandomValues(new Uint8Array(16))),MAX=4<<20;
+        const send=async(q,b,timeout)=>{const at=`lib/add/${id}?${q}`;for(let i=0;;i++)try{return await ask('PUT',at,{body:await lock(k.lib,b,at),timeout})}catch(e){if(e.why!=='offline'||i>4)throw e;await new Promise(r=>setTimeout(r,500*2**i))}};
+        for(let at=0;at<blob.size;at+=MAX){await send('at='+at,new Uint8Array(await blob.slice(at,at+MAX).arrayBuffer()),120000);tell(Math.min(1,(at+MAX)/blob.size))}
+        const r=await send('done='+blob.size,te.encode(JSON.stringify({name,folder})),600000);return JSON.parse(td.decode(await unlock(k.lib,r.bytes,r.sign)))},
+      async backup(){try{return json(await ask('GET','backup'))}catch(e){if(e.message==='Nothing here.')return null;throw e}},
       async remove(path,rev){const r=await ask('DELETE','i/'+await nameOf(path),{base:rev});return r.changed?now(path):{ok:true,rev:json(r).rev}}};
     const now=async path=>{const g=await s.get(path);return g?{ok:false,...g}:{ok:false,rev:0,bytes:null}};
     return s;

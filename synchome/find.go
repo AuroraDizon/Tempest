@@ -35,6 +35,9 @@ func (s *Server) Serve(ln net.Listener) error {
 			go answers(c, a.Port)
 		}
 	}
+	stop := make(chan struct{})
+	defer close(stop)
+	go s.care(stop)
 	srv := &http.Server{Handler: s, ReadHeaderTimeout: 15 * time.Second, IdleTimeout: 2 * time.Minute, MaxHeaderBytes: 64 << 10}
 	return srv.Serve(ln)
 }

@@ -18,6 +18,7 @@ const Keep={
   // text goes in one go, so on Android it's safe on disk before this returns
   text(p,s){if(!Droid)return ask('PUT',D+p,s);if(!Droid.write(p,s))throw Error('full')},
   async blob(p,b){if(!Droid)return void await ask('PUT',D+p,b);await alone(async()=>{if(!Droid.begin(p))throw Error('full');await pieces(b,s=>Droid.more(s));if(!Droid.done())throw Error('full')})},
+  async bin(p){if(Droid)Droid.bin(p);else await ask('DELETE',D+p)}, // only a moment of Time warp
   async drop(id){if(Droid)Droid.drop(id);else await ask('DELETE',D+id)},
   // the ordinary PDF with the writing on it, where other apps can open it
   async copy(id,folder,name,b){
@@ -59,11 +60,15 @@ async function write_(d){
   for(const p of [...d.pages])if(p.ink&&savedInk.get(p)!==p.ink){const i=p.ink,r=Keep.text(`${d.id}/pages/${p.id}.json`,JSON.stringify(i));if(r)await r;savedInk.set(p,i)}
   const m=meta(d);if(savedMeta.get(d.id)!==m){const r=Keep.text(d.id+'/notebook.json',m);if(r)await r;savedMeta.set(d.id,m)}
 }
+// the window is closing in the middle of a save, which stops with it: sends the rest once more, in a way that gets there.
+// Not while a PDF or picture is still being kept, because the list may only name what's there
+function rush(d){if(Droid||!queue.has(d.id)||[d.file,...Object.values(d.files||{}),...Object.values(d.pics||{})].some(x=>x&&!mine(d,x)))return;
+  for(const p of d.pages)if(p.ink&&savedInk.get(p)!==p.ink)Keep.text(`${d.id}/pages/${p.id}.json`,JSON.stringify(p.ink)).catch(()=>{});const m=meta(d);if(savedMeta.get(d.id)!==m)Keep.text(d.id+'/notebook.json',m).catch(()=>{})}
 // one save at a time for each notebook, in order
 function put(d){mem.set(d.id,d);const run=()=>write_(d);let r;
   if(!queue.has(d.id))r=run();else r=queue.get(d.id).then(run);
   const done=r.then(()=>true,e=>{console.warn(e);toast('That couldn’t be saved. The device may be full.');return false});queue.set(d.id,done);done.then(()=>{if(queue.get(d.id)===done)queue.delete(d.id)});return done}
-const drop=async id=>{mem.delete(id);savedMeta.delete(id);await queue.get(id);await Keep.drop(id).catch(()=>{})};
+const drop=async id=>{mem.delete(id);savedMeta.delete(id);await queue.get(id);await Keep.drop(id).catch(()=>{});await window.warpDrop?.(id)};
 // the ink is read when a notebook is opened
 const whole=async d=>{if(d.pages.every(p=>p.ink))return d;const i=await Keep.read(d.id+'/ink');if(!i)throw Error('unreadable');for(const p of d.pages)if(!p.ink){p.ink=Array.isArray(i[p.id])?i[p.id]:[];savedInk.set(p,p.ink)}return d};
 async function loadAll(){

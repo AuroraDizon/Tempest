@@ -10,7 +10,7 @@ const I={back:'<path d="M15 5l-7 7 7 7"/>',more:'<circle cx="5" cy="12" r="1"/><
 const svg=n=>`<svg viewBox="0 0 24 24" aria-hidden="true">${I[n]}</svg>`;
 const make=(t,o={},...k)=>{const e=Object.assign(document.createElement(t),o);e.append(...k);return e};
 
-const VERSION='1.3.0',extra={}/*more kinds of page*/;
+const VERSION='1.5.0',extra={}/*more kinds of page*/;
 let toastT;window.toast=function toast(t,act,fn){$('toast').replaceChildren(make('span',{textContent:t}));if(act)$('toast').append(make('button',{textContent:act,onclick(){$('toast').hidden=true;fn()}}));$('toast').hidden=false;clearTimeout(toastT);toastT=setTimeout(()=>$('toast').hidden=true,act?7000:4000)};
 const toast=window.toast;
 
@@ -72,9 +72,9 @@ async function shelf(){
   const every=(await all()).sort((a,b)=>b.used-a.used),fs=[...new Set(every.map(d=>d.folder).filter(Boolean))].sort((a,b)=>a.localeCompare(b));if(folder&&!fs.includes(folder))folder=null;
   $('folders').hidden=!fs.length;$('folders').replaceChildren(...[null,...fs].map(f=>make('button',{textContent:f??'Everything',ariaPressed:f===folder,onclick(){folder=f;shelf()}})));
   const q=$('find').value.trim().toLowerCase(),has=t=>t.toLowerCase().includes(q),hits=q?every.flatMap(d=>d.pages.flatMap((p,i)=>(p.tabs||[]).filter(t=>has(t.name)).map(t=>({d,p,i,t})))):[];
-  $('hits').replaceChildren(...hits.map(({d,p,i,t})=>{const c=make('span',{className:'chip',textContent:t.name});c.style.background=t.c;return make('button',{async onclick(){if(await openDoc(d))go(p)}},c,`page ${i+1} of ${d.name}`)}));
+  $('hits').replaceChildren(...hits.map(({d,p,i,t})=>{const c=make('span',{className:'chip',textContent:t.name});c.style.background=t.c;return make('button',{async onclick(){if(await openDoc(d))go(p)}},c,`page ${i+1} of ${d.name}`)}),...(q.length>1?every.flatMap(d=>d.pages.flatMap((p,i)=>(p.text||[]).filter(l=>has(l.v)).map(l=>({d,p,i,l})))):[]).slice(0,40).map(({d,p,i,l})=>make('button',{async onclick(){if(await openDoc(d))go(p)}},make('span',{className:'wrote',textContent:l.v}),make('small',{textContent:`page ${i+1} of ${d.name}`}))));
   const ds=every.filter(d=>q?has(d.name)||has(d.folder||''):!folder||d.folder===folder);
-  $('none').hidden=ds.length+hits.length>0;$('none').textContent=q?'Nothing has that name or tab.':'Nothing here yet. Open a PDF or start a notebook.';
+  $('none').hidden=ds.length+$('hits').children.length>0;$('none').textContent=q?'Nothing has that name, tab or words.':'Nothing here yet. Open a PDF or start a notebook.';
   const gone=[...mem.values()].filter(d=>d.gone).sort((a,b)=>b.gone-a.gone);$('bin').hidden=!gone.length||!!q;$('bin').textContent=`Recently removed (${gone.length})`;$('bin').onclick=()=>binMenu(gone);
   $('books').replaceChildren(...ds.map(d=>{const c=cover(d);
     return make('li',{},make('button',{className:'go',onclick(){openDoc(d)}},c,make('b',{textContent:d.name}),make('small',{textContent:(d.template?'Template, ':d.file||extra[d.pages[0].k]?'PDF, ':d.pages[0].k==='pic'?'Picture, ':'Notebook, ')+d.pages.length+(d.pages.length===1?' page':' pages')})),
@@ -109,12 +109,13 @@ function bookMenu(d){
     btn('Move to a folder',async()=>{const fs=[...new Set((await all()).map(q=>q.folder).filter(Boolean))],mv=async v=>{shut();d.folder=v;touched(d);await put(d);await shelf();toast(v?'Moved to '+v+'.':'Taken out of its folder.')};
       askName('Move to a folder','','Move',mv,[make('div',{className:'list'},...fs.filter(f=>f!==d.folder).map(f=>btn(f,()=>mv(f))),...(d.folder?[btn('No folder',()=>mv(''))]:[]))]);$('newname').placeholder='New folder'}),
     btn(d.template?'Stop using as a template':'Use as a notebook template',async()=>{shut();d.template=!d.template;touched(d);await put(d);if(d.template)pref.set('paper','t:'+d.id);await shelf();toast(d.template?'New notebooks will start with this.':'No longer a template.')}),
+    btn('Time warp',()=>warpMenu(d)),
     ...outs(d).map(([t,f])=>btn(t,()=>{shut();f()})),
     btn('Remove',async()=>{shut();d.gone=Date.now();touched(d);await put(d);Keep.uncopy(d.id).catch?.(()=>{});await shelf();toast('Removed.','Undo',async()=>{delete d.gone;d.copied=0;touched(d);await put(d);if(!cur)shelf()})})),make('div',{className:'row'},btn('Cancel',shut)));
 }
 $('open').onclick=()=>$('file').click();$('file').onchange=e=>{take([...e.target.files]);e.target.value=''};
 async function take(fs){if(fs.length===1)return addPdf(fs[0]);for(const f of fs)await addPdf(f,false,true);if(!cur)shelf()};
-addEventListener('dragover',e=>e.preventDefault());addEventListener('drop',e=>{e.preventDefault();const fs=[...e.dataTransfer?.files??[]];if(!fs.length)return;cur&&/^image\//.test(fs[0].type)?addPic(fs[0]):take(fs)});
+addEventListener('dragover',e=>e.preventDefault());addEventListener('drop',e=>{e.preventDefault();const fs=[...e.dataTransfer?.files??[]];if(!fs.length)return;if(shelfLib.isOpen())return shelfLib.add(fs);cur&&/^image\//.test(fs[0].type)?addPic(fs[0]):take(fs)});
 addEventListener('paste',e=>{const f=[...e.clipboardData?.files??[]].find(q=>/^image\//.test(q.type));if(f){e.preventDefault();cur?addPic(f):addPicDoc(new File([f],'Pasted picture.png',{type:f.type}))}});
 // new pages: plain paper, or the pages of a template without anything written on them
 const fresh=k=>({id:uid(),k,h:H,ink:[]});
@@ -132,12 +133,28 @@ async function choose(title,named,fn){
 }
 $('ask').onclick=e=>{if(e.target===$('ask'))shut()};
 
+/* ---- the library on the home server, and Time warp ---- */
+const shelfLib=ShelfLibrary({$,make,btn,dialog,shut,toast,svg,pref,sync:()=>Sy.s,pdfjs,notebooks:()=>[...mem.values()].filter(d=>!d.gone),addFile:f=>addPdf(f,false,true),open:d=>openDoc(d),async save(d){touched(d);await put(d)}});
+$('lib').onclick=()=>shelfLib.open();
+const warp=Warp({mem,shared:d=>shared(d),whole,put,touched,uid,open:()=>cur,busy:()=>busy(),free:()=>free(),async reopen(d){if(cur!==d)return;pickNone();const n=now;await openDoc(d);go(d.pages[Math.min(n,d.pages.length-1)])}});
+window.warpDrop=id=>Promise.resolve(warp.drop(id)).catch(()=>{});
+const WHY={m:'Kept by you',b:'Before going back',j:'Before another device’s changes'},whenAt=t=>new Date(t).toLocaleTimeString('en-US',{hour:'numeric',minute:'2-digit'}),dayOf=t=>{const d=new Date(t).toDateString();return d===new Date().toDateString()?'Today':d===new Date(Date.now()-864e5).toDateString()?'Yesterday':new Date(t).toLocaleDateString('en-US',{weekday:'long',month:'long',day:'numeric',...(new Date(t).getFullYear()===new Date().getFullYear()?{}:{year:'numeric'})})};
+async function warpMenu(d,shown=40){
+  if(cur===d){pickNone();clearTimeout(saveT);saveT=0;await put(d)}let l;try{await whole(d);await warp.snap(d)}catch(e){console.warn(e)}l=await warp.moments(d.id);let was='';
+  dialog('Time warp',make('p',{textContent:'“'+d.name+'” as it was. A moment is kept when you open a notebook that changed, and every ten minutes while you write.'}),
+   make('div',{className:'list warps'},...l.slice(0,shown).flatMap(m=>{const h=dayOf(m.at),first=h!==was;was=h;return[...(first?[make('h3',{textContent:h})]:[]),make('button',{type:'button',onclick(){warpLook(d,m)}},whenAt(m.at),make('small',{textContent:[WHY[m.why],m.pages+(m.pages===1?' page':' pages'),m.marks+(m.marks===1?' mark':' marks')].filter(Boolean).join(', ')}))]}),...(l.length>shown?[btn('Show older ones',()=>warpMenu(d,shown+100))]:[])),
+   make('div',{className:'row'},btn('Done',shut),btn('Keep this moment',async()=>{try{await warp.snap(d,'m');toast('Kept.')}catch{}warpMenu(d)},'fill')));
+}
+async function warpLook(d,m){const bad=e=>{console.warn('warp',e?.message);toast('That moment couldn’t be read. Nothing was changed.')};let r;try{r=await warp.read(d,m.at)}catch(e){return bad(e)}
+  let n=Math.min(cur===d?now:0,r.pages.length-1);const c=make('canvas',{id:'warppic'}),at=make('span'),draw=async()=>{at.textContent=`Page ${n+1} of ${r.pages.length}`;try{await thumb(d,r.pages[n],c,500)}catch(e){console.warn(e)}},step=k=>{const q=n+k;if(q>=0&&q<r.pages.length){n=q;draw()}},run=f=>async()=>{shut();try{await f()}catch(e){bad(e)}};draw();
+  dialog(dayOf(m.at)+', '+whenAt(m.at),c,make('div',{className:'row turn'},btn('‹',()=>step(-1)),at,btn('›',()=>step(1))),make('div',{className:'row'},btn('Back',()=>warpMenu(d)),btn('Open as a separate notebook',run(async()=>{const q=await warp.apart(d,m.at);if(cur){pickNone();clearTimeout(saveT);saveT=0;await put(cur)}await openDoc(q);toast('This is a copy. Your own notebook is unchanged.')}),'edge'),btn('Go back to this',run(async()=>{await warp.back(d,m.at);if(!cur)await shelf();toast('You went back. How it was just now is kept in Time warp too.')}),'fill')))}
+
 /* ---- the open document ---- */
 let cur=null,zoom=1,els=new Map(),undo=[],redo=[],saveT;
 let tool='hand',look={pen:{c:PEN[0][0],w:3.4,n:'fount'},hi:{c:HI[0][0],w:30}},finger=pref.get('fingers',false),night=pref.get('night',false);
 {const l=pref.get('look',{});for(const k in look)Object.assign(look[k],l[k])}
 const save=()=>{const d=cur;clearTimeout(saveT);saveT=setTimeout(()=>{saveT=0;put(d)},350);clearTimeout(idle);idle=setTimeout(()=>{const n=d.file||d.files;if(cur===d&&!live&&!n&&stale(d))copy(d).catch(()=>{})},25000)};
-const keepNow=()=>{leaving=true;if(cur&&saveT){clearTimeout(saveT);saveT=0;put(cur)}pref.now();setTimeout(()=>leaving=false,500)};
+const keepNow=()=>{leaving=true;if(cur&&saveT){clearTimeout(saveT);saveT=0;put(cur)}if(cur)rush(cur);pref.now();setTimeout(()=>leaving=false,500)};
 addEventListener('pagehide',keepNow);addEventListener('visibilitychange',()=>document.hidden&&keepNow());window.tempestHide=keepNow;
 // the window closed right after a lot was written on one page: wait for it (a little gets there anyway)
 addEventListener('beforeunload',e=>{if(Droid||!cur)return;const n=cur.pages.filter(p=>p.ink&&savedInk.get(p)!==p.ink);keepNow();if(n.some(p=>JSON.stringify(p.ink).length>=20000))e.preventDefault()});
@@ -147,7 +164,7 @@ async function openDoc(d){
   try{await whole(d)}catch(e){console.warn(e);return toast('That notebook couldn’t be read.')}
   const uses=new Set([d.id,...d.pages.map(p=>p.src)]);for(const k of [...pdfs.keys()])if(!uses.has(k)&&!sweeping)clearPdf(k); // a copy being made may still be reading one
   cur=d;d.used=Date.now();undo=[];redo=[];zoom=1;$('shelf').hidden=true;$('desk').hidden=false;$('menu').hidden=$('pages').hidden=true;B.classList.remove('bare');$('name').value=d.name;pref.set('open',d.id);
-  lay();setTool('hand');$('view').scrollTop=d.at*$('roll').scrollHeight;place();tabs();put(d);poke();return true;
+  lay();setTool('hand');$('view').scrollTop=d.at*$('roll').scrollHeight;place();tabs();put(d);poke();warp.snap(d).catch(()=>{});return true;
 }
 function lay(){
   pickNone();eye.disconnect();els=new Map();$('roll').replaceChildren(...cur.pages.map(p=>{const s=make('div',{className:'sheet'});s.dataset.id=p.id;const o={p,s,k:p.k,u:make('canvas'),b:make('canvas'),h:make('canvas',{className:'hi'})};s.append(o.b,o.h);els.set(p.id,o);return s}),make('button',{id:'endadd',textContent:'Add a page',onclick(){addPage(cur.pages.length)}}));
@@ -162,16 +179,16 @@ function ink(o){if(!o.drawn||!o.u.width||live?.o===o&&live.s)return;const g=o.b.
   g.drawImage(o.u,0,0);g.setTransform(w/W,0,0,w/W,0,0);paint(g,cur,o.p,()=>ink(o));o.h.getContext('2d').clearRect(0,0,o.h.width,o.h.height)}
 // change([[page, {ink, layers, on, tabs}], ...]) is one step that can be undone
 function change(list){undo.push(list.map(([p,n])=>({p,n,o:Object.fromEntries(Object.keys(n).map(k=>[k,p[k]]))})));redo=[];for(const [p,n] of list)Object.assign(p,n);after(list.map(q=>q[0]))}
-function after(ps){touched(cur);for(const p of ps){const o=els.get(p.id);if(!o)continue;if(o.k!==p.k){o.k=p.k;if(o.near){o.drawn=0;render(o)}}else ink(o)}btns();tabs();save()}
+function after(ps){touched(cur);for(const p of ps){const o=els.get(p.id);if(!o)continue;if(o.k!==p.k){o.k=p.k;if(o.near){o.drawn=0;render(o)}}else ink(o)}btns();tabs();save();if(!$('pages').hidden&&side==='text'&&ps.includes(cur.pages[now]))readSoon()}
 function step(from,to,k){pickNone();const u=from.pop();if(!u)return;to.push(u);
   if(u.pages){touched(cur);cur.pages=u.pages[k==='o'?0:1];const y=$('view').scrollTop;lay();$('view').scrollTop=y;place()}else{for(const c of u)Object.assign(c.p,c[k]);after(u.map(c=>c.p));const s=els.get(u[0].p.id)?.s,v=$('view');if(s&&(s.offsetTop>v.scrollTop+v.clientHeight-80||s.offsetTop+s.clientHeight<v.scrollTop+80))go(u[0].p)}
-  btns();tabs();save();if(!$('pages').hidden)side==='pages'?pagesPanel():layersPanel()}
+  btns();tabs();save();panel()}
 const doUndo=()=>step(undo,redo,'o'),doRedo=()=>step(redo,undo,'n');
-function setPages(next){undo.push({pages:[cur.pages,next]});redo=[];cur.pages=next;touched(cur);const y=$('view').scrollTop;lay();$('view').scrollTop=y;place();btns();tabs();save();if(!$('pages').hidden)pagesPanel()}
+function setPages(next){undo.push({pages:[cur.pages,next]});redo=[];cur.pages=next;touched(cur);const y=$('view').scrollTop;lay();$('view').scrollTop=y;place();btns();tabs();save();panel(true)}
 function addPage(i){choose('Add a page',false,(k,_,t)=>{let p;if(t){const b=cur.pages[i-1],j=b?.from===t.id?t.pages.findIndex(q=>q.n===b.n&&q.k===b.k&&q.pic===b.pic):-1;[p]=fromTemplate(cur,t,[t.pages[(j+1)%t.pages.length]])}else p=fresh(k);setPages([...cur.pages.slice(0,i),p,...cur.pages.slice(i)]);go(p)})}
 // the page last gone to counts as the current one until the view is scrolled (short pages: several are showing)
 let pinned=null;const go=p=>{const o=els.get(p.id),v=$('view');if(!o)return;v.scrollTop=o.s.offsetTop-64;pinned={p,y:v.scrollTop};place()};
-let now=0;function place(){const y=$('view').scrollTop+$('view').clientHeight*.4,was=now;now=0;cur.pages.forEach((p,i)=>{if(els.get(p.id).s.offsetTop<=y)now=i});if(pinned&&Math.abs(pinned.y-$('view').scrollTop)<2&&cur.pages.includes(pinned.p))now=cur.pages.indexOf(pinned.p);else pinned=null;$('count').textContent=now+1+' of '+cur.pages.length;if(was!==now&&!$('pages').hidden&&side==='layers')layersPanel()}
+let now=0;function place(){const y=$('view').scrollTop+$('view').clientHeight*.4,was=now;now=0;cur.pages.forEach((p,i)=>{if(els.get(p.id).s.offsetTop<=y)now=i});if(pinned&&Math.abs(pinned.y-$('view').scrollTop)<2&&cur.pages.includes(pinned.p))now=cur.pages.indexOf(pinned.p);else pinned=null;$('count').textContent=now+1+' of '+cur.pages.length;if(was!==now&&!$('pages').hidden&&side!=='pages')panel()}
 $('view').addEventListener('scroll',()=>{if(!cur)return;place();cur.at=$('view').scrollTop/$('roll').scrollHeight;save()},{passive:true});
 let rs;addEventListener('resize',()=>{if(!cur)return;clearTimeout(rs);rs=setTimeout(()=>{if(!cur)return;const a=cur.at;size();$('view').scrollTop=a*$('roll').scrollHeight;redraw()},120)});
 const redraw=()=>{for(const o of els.values())if(o.near)render(o)};
@@ -221,7 +238,7 @@ $('roll').addEventListener('pointerdown',e=>{
   if(t==='move'){live.from=[x,y];if(sel&&sel.o===o&&e.target.closest('.sel')){live.grab=e.target.closest('.grow')?'grow':'drag';live.was=o.p.ink;live.box=around(sel.ss);live.ss=sel.ss}else{pickNone();live.path=[x,y];live.g=o.h.getContext('2d');live.g.setTransform(o.h.width/W,0,0,o.h.width/W,0,0)}return}
   const l=onLayer(o.p);if(l.off){o.p.layers=layersOf(o.p).map(q=>q===l?{...q,off:false}:q);ink(o)}live.l=l.id;
   if(t==='rub'){live.was=o.p.ink;rub(x,y)}
-  else{const k=look[t];live.s={t,id:uid(),l:l.id,c:k.c,w:k.w,p:[x,y,t==='hi'?1:nib(k.n,e,x,y)]};live.n=k.n;const c=t==='hi'?o.h:o.b;live.g=c.getContext('2d');live.g.setTransform(c.width/W,0,0,c.width/W,0,0);if(t==='pen')seg(live.g,live.s,0)}
+  else{const k=look[t];live.s={t,id:uid(),l:l.id,c:k.c,w:k.w,p:[x,y,t==='hi'?1:nib(k.n,e,x,y)]};live.n=k.n;if(t==='pen'){live.s.at=Date.now();live.s.d=[0];live.t0=e.timeStamp}const c=t==='hi'?o.h:o.b;live.g=c.getContext('2d');live.g.setTransform(c.width/W,0,0,c.width/W,0,0);if(t==='pen')seg(live.g,live.s,0)}
 });
 const rub=(x,y)=>{const o=live.o,R=16,first=layersOf(o.p)[0].id,left=o.p.ink.filter(s=>{if(!s.p||(s.l??first)!==live.l)return true;const r=R+s.w/2,p=s.p;for(let i=0;i<p.length;i+=3){const a=p[i],b=p[i+1],c=p[i+3]??a,d=p[i+4]??b,l=(c-a)**2+(d-b)**2,t=l?Math.max(0,Math.min(1,((x-a)*(c-a)+(y-b)*(d-b))/l)):0;if((a+t*(c-a)-x)**2+(b+t*(d-b)-y)**2<r*r)return false}return true});if(left.length<o.p.ink.length){o.p.ink=left;ink(o)}};
 $('roll').addEventListener('pointermove',e=>{
@@ -229,7 +246,7 @@ $('roll').addEventListener('pointermove',e=>{
   if(!live||e.pointerId!==live.id)return;B.classList.add('inking');if(e.pointerType==='pen')penAt=Date.now();
   if(live.t==='move')return moving(e);
   const list=e.getCoalescedEvents?.()??[];for(const c of list.length?list:[e]){const [x,y]=pos(live.o,c);if(live.t==='rub'){rub(x,y);continue}
-    const s=live.s,n=s.p.length;if((x-s.p[n-3])**2+(y-s.p[n-2])**2<3)continue;s.p.push(Math.round(x*10)/10,Math.round(y*10)/10,s.t==='hi'?1:Math.round(nib(live.n,c,x,y,s)*100)/100);
+    const s=live.s,n=s.p.length;if((x-s.p[n-3])**2+(y-s.p[n-2])**2<3)continue;s.p.push(Math.round(x*10)/10,Math.round(y*10)/10,s.t==='hi'?1:Math.round(nib(live.n,c,x,y,s)*100)/100);if(s.d)s.d.push(Math.max(s.d.at(-1),Math.round((c.timeStamp||e.timeStamp)-live.t0)));
     if(s.t==='pen')seg(live.g,s,n);else{const g=live.g;g.lineWidth=s.w;g.strokeStyle=s.c;g.lineCap='round';g.beginPath();g.moveTo(s.p[n-3],s.p[n-2]);g.lineTo(x,y);g.stroke()}}
 });
 function rest(){clearTimeout(quiet);quiet=setTimeout(()=>B.classList.remove('inking'),1600)}
@@ -327,13 +344,39 @@ function layersPanel(){side='layers';$('pages').hidden=false;const p=cur.pages[n
      return make('li',{},b,...(l===act||l.off?[make('div',{className:'acts'},...r)]:[]))}).reverse()),
    btn('Add a layer',()=>{const id=uid(),first=ls[0].id;set({layers:[...ls,{id,name:'Layer '+(ls.length+1)}],on:id,ink:p.ink.map(s=>s.l?s:{...s,l:first})})},'edge'))}
 
+/* ---- handwriting as text (read.js). The strokes stay as they are; the words are kept with the page ---- */
+const panel=pages=>{if(!$('pages').hidden)pages||side==='pages'?pagesPanel():side==='text'?textPanel():layersPanel()};
+let reader=null,readT,reads=Promise.resolve(),readTurn=0;
+const readSoon=()=>{clearTimeout(readT);readT=setTimeout(()=>{if(cur&&!live&&!$('pages').hidden&&side==='text'&&!$('pages').contains(document.activeElement))textPanel();else if(live)readSoon()},1500)};
+// one page after another; true if its words are up to date now
+const readPage=(d,p,again)=>reads=reads.catch(()=>{}).then(async()=>{for(let i=0;i<3&&(again||Read.stale(p));i++){const text=await Read.page(p,reader.how,again);again=false;if(!Merge.eq(text,p.text||[])){p.text=text;touched(d);if(cur===d)save();else await put(d)}}});
+const written=p=>(p.text||[]).map(l=>l.v).filter(Boolean).join('\n');
+async function copyText(t){if(!t)return toast('There are no words to copy.');try{await navigator.clipboard.writeText(t)}catch{const a=make('textarea',{value:t});a.style.cssText='position:fixed;opacity:0';B.append(a);a.select();const ok=document.execCommand('copy');a.remove();if(!ok)return toast('That couldn’t be copied.')}toast('Copied.')}
+async function readAll(){const d=cur,ps=[...d.pages];try{for(const [i,p] of ps.entries()){if(cur!==d)return;toast(`Reading page ${i+1} of ${ps.length}…`);await readPage(d,p)}if(cur!==d)return;panel();toast('Every page has been read.','Copy all',()=>copyText(ps.map(written).filter(Boolean).join('\n\n')))}catch(e){console.warn('read:',e);toast('The handwriting couldn’t be read. Your writing is safe.')}}
+async function getReader(b,note){b.disabled=true;const base='Downloading…';note.textContent=base;
+  const t=setInterval(async()=>{const s=await Read.state().catch(()=>({}));if(s.got)note.textContent=base+' '+Math.min(99,Math.floor(100*s.got/s.size))+'%'},1000);
+  try{await Read.get();reader=null;clearInterval(t);if(cur&&!$('pages').hidden&&side==='text')textPanel()}catch(e){clearInterval(t);b.disabled=false;note.textContent=/^The download/.test(e.message)?e.message:'The download didn’t work. Is this device on the internet?'}}
+async function textPanel(again){
+  const d=cur,p=d.pages[now],turn=++readTurn,mine=()=>turn===readTurn&&cur===d&&!$('pages').hidden&&side==='text';side='text';$('pages').hidden=false;
+  const show=(note,...k)=>$('pages').replaceChildren(make('header',{},make('span',{textContent:'Text on page '+(d.pages.indexOf(p)+1)}),btn('Done',()=>{$('pages').hidden=true})),...(note?[typeof note==='string'?make('p',{className:'note',textContent:note}):note]:[]),...k);
+  const list=()=>make('div',{className:'read'},...(p.text||[]).map((l,i)=>{const e=make('textarea',{rows:1,value:l.v,ariaLabel:'Line '+(i+1),placeholder:'Couldn’t be read',spellcheck:false,onchange(){const v=e.value.replace(/\s+/g,' ').trim();p.text=p.text.map(q=>q.k===l.k?{...q,v}:q);touched(d);save()}});return e}));
+  if(!reader||reader.state!=='ready'){show('One moment…');try{reader=await Read.state()}catch(e){console.warn('read:',e);reader={state:'none'}}if(!mine())return}
+  if(reader.state==='none')return show('This device has no way to read handwriting.');
+  if(reader.state==='get'){const note=make('p',{className:'note',role:'status'}),b=btn('Download',()=>getReader(b,note),'edge');return show(`To read handwriting, Tempest first has to download a reader${reader.size?' of about '+Math.round(reader.size/1e6)+' MB':''}, once. Your writing is then read on this device and isn’t sent anywhere.`+({model:' It reads English.',mlkit:' It’s Google’s ML Kit: it does tell Google how it’s used, such as the kind of device, its speed and errors, but not what you write.'}[reader.how]||''),b,note)}
+  const old=Read.stale(p)||again===true;if(old){show('Reading…',list());try{await readPage(d,p,again===true)}catch(e){console.warn('read:',e);if(mine())show('The handwriting couldn’t be read just now. Your writing is safe.',btn('Try again',()=>textPanel(),'edge'));return}if(!mine())return}
+  if(!p.text?.length)return show('There’s no handwriting on this page.',btn('Read every page',readAll,'edge'));
+  show('Your handwriting stays as it is. If a word is wrong, you can put it right here.',list(),make('div',{className:'acts'},btn('Copy',()=>copyText(written(p)),'edge'),btn('Read again',()=>textPanel(true)),btn('Read every page',readAll)));
+  for(const e of $('pages').querySelectorAll('textarea')){e.style.height='auto';e.style.height=e.scrollHeight+2+'px'}}
+
 /* ---- the seal, settings, pages ---- */
 $('moon').onclick=()=>{const b=B.classList.toggle('bare');B.classList.remove('inking');$('moon').ariaPressed=b;$('moon').ariaLabel=b?'Show the tools':'Hide the tools'};
 $('more').onclick=()=>{const on=$('menu').hidden;$('pages').hidden=true;$('menu').hidden=!on;$('more').ariaExpanded=on;if(on)menu()};
 function menu(){const row=(n,v,f)=>make('button',{onclick(){f();if(!$('menu').hidden)menu()}},n,make('em',{textContent:v}));
   $('menu').replaceChildren(row('Dark pages',night?'On':'Off',()=>{night=!night;pref.set('night',night);B.classList.toggle('night',night)}),row('Write with',finger?'Pen or finger':'Pen only',()=>{finger=!finger;pref.set('fingers',finger);setTool(tool)}),...(cur.pages[now].k in PAPERS?[row('Paper',PAPERS[cur.pages[now].k],paperPick)]:[]),
    row('Layers',layersOf(cur.pages[now]).length>1?layersOf(cur.pages[now]).length+' on this page':'',()=>{$('menu').hidden=true;layersPanel()}),
+   row('Handwriting as text','',()=>{$('menu').hidden=true;textPanel()}),
    row('Page size',Math.round(zoom*100)+'%',()=>{const z=[1,1.5,2].find(q=>q>zoom+.01)??1;const f=($('view').scrollTop+innerHeight/2)/$('roll').scrollHeight;zoomAt(z,.5,f,innerWidth/2,innerHeight/2);redraw()}),
+   row('Time warp','',()=>{$('menu').hidden=true;warpMenu(cur)}),
    row('Full screen','',()=>{$('menu').hidden=true;if(Droid)Droid.full(full=!full);else(document.fullscreenElement?document.exitFullscreen():document.documentElement.requestFullscreen()).catch(()=>{})}),
    ...outs(cur).map(([t,f])=>row(t,'',()=>{$('menu').hidden=true;f()})))}
 let full=false;
@@ -346,7 +389,7 @@ const peek=new IntersectionObserver(es=>{for(const e of es)if(e.isIntersecting){
 function pagesPanel(){side='pages';peek.disconnect();const ps=cur.pages;$('pages').replaceChildren(make('header',{},make('span',{textContent:'Pages'}),make('button',{textContent:'Done',onclick(){$('pages').hidden=true}})),make('ol',{},...ps.map((p,i)=>{const c=make('canvas',{width:112,height:Math.round(112*p.h/W)});c.page=p;peek.observe(c);
   const d=make('div',{},make('p',{textContent:'Page '+(i+1)}),...(p.tabs||[]).map(t=>{const e=make('span',{className:'chip',textContent:t.name});e.style.background=t.c;return e}),make('button',{textContent:'Add one after',onclick(){addPage(i+1)}}));if(ps.length>1)d.append(make('button',{textContent:'Remove',onclick(){setPages(cur.pages.filter(q=>q!==p));toast('Page removed.','Undo',doUndo)}}));
   return make('li',{className:i===now?'now':''},make('button',{className:'go',ariaLabel:'Go to page '+(i+1),onclick(){go(p);if(innerWidth<900)$('pages').hidden=true}},c),d)})))}
-addEventListener('keydown',e=>{if(e.key==='Escape'){$('ask').hidden=$('menu').hidden=$('pages').hidden=true;opts(false)}if(!cur||e.target.closest?.('input,.words'))return;const k=e.key.toLowerCase();if((k==='arrowright'||k==='arrowleft')&&!e.ctrlKey&&!e.altKey&&!e.metaKey&&$('ask').hidden){e.preventDefault();return turnPage(k==='arrowright'?1:-1)}if((e.ctrlKey||e.metaKey)&&k==='z'){e.preventDefault();e.shiftKey?doRedo():doUndo()}else if((e.ctrlKey||e.metaKey)&&k==='y'){e.preventDefault();doRedo()}});
+addEventListener('keydown',e=>{if(e.key==='Escape'){if($('ask').hidden&&shelfLib.back())return;$('ask').hidden=$('menu').hidden=$('pages').hidden=true;opts(false)}if(!cur||e.target.closest?.('input,textarea,.words'))return;const k=e.key.toLowerCase();if((k==='arrowright'||k==='arrowleft')&&!e.ctrlKey&&!e.altKey&&!e.metaKey&&$('ask').hidden){e.preventDefault();return turnPage(k==='arrowright'?1:-1)}if((e.ctrlKey||e.metaKey)&&k==='z'){e.preventDefault();e.shiftKey?doRedo():doUndo()}else if((e.ctrlKey||e.metaKey)&&k==='y'){e.preventDefault();doRedo()}});
 
 /* ---- syncing with a home server: every device keeps everything, and the changes are joined ---- */
 // On the server a notebook is tempest/<id>/book (its name, folder and list of pages), page/<page> (the ink of
@@ -402,6 +445,7 @@ async function meet(id,items={}){
 }
 // no waiting for anything in here once the joining starts, or a stroke could slip in between
 async function join(d,bb,theirs,inks,files){
+  await warp.before(d);
   const base={};for(const pid of Object.keys(inks))base[pid]=(await baseOf(d.id,pid)).t||{};await free();
   if(theirs){for(const [h,b] of Object.entries(files))putFile(d,h,b);
     const m=Merge.book(bb.book,shared(d),theirs.b),old=new Map(d.pages.map(p=>[p.id,p]));delete m.have;
@@ -419,7 +463,7 @@ function show(d,inks,theirs){
   if(document.activeElement!==$('name'))$('name').value=d.name;
   const laid=[...els.keys()];if(laid.join()!==d.pages.map(p=>p.id).join()||d.pages.some(p=>els.get(p.id)?.p!==p)){const p=els.get(laid[now])?.s,y=$('view').scrollTop-(p?.offsetTop||0),id=laid[now];lay();const q=els.get(id);if(q)$('view').scrollTop=q.s.offsetTop+y;place()}
   else for(const p of d.pages){const o=els.get(p.id);if(o.k!==p.k){o.k=p.k;if(o.near){o.drawn=0;render(o)}}else if(inks[p.id]||theirs)ink(o)}
-  tabs();if(!$('pages').hidden)side==='pages'?pagesPanel():layersPanel()}
+  tabs();panel()}
 async function leave(){pickNone();clearTimeout(saveT);saveT=0;clearTimeout(idle);await shelf()}
 const forget=id=>{for(const k of [...Sy.seen.keys()])if(k.startsWith(id+'/'))Sy.seen.delete(k)};
 // deleted for good here: the others are told, and the space on the server is freed
@@ -434,15 +478,15 @@ async function sendAll(){await wipeNow();for(const d of [...mem.values()])if(uns
 let pokeT;function poke(ms=1200){if(!Sy.s)return;clearTimeout(pokeT);pokeT=setTimeout(()=>inLine(async()=>{if(!Sy.s)return;try{await sendAll();say('on');Sy.at=Date.now()}catch(e){trouble(e)}}),ms)}
 // asks the server for news for as long as Tempest is on the screen
 async function listen(){
-  const s=Sy.s,me=Sy.run={};let rest=3000;const on=()=>Sy.run===me&&Sy.s===s&&!document.hidden;
+  const s=Sy.s,me=Sy.run={};let rest=3000,was=false;const on=()=>Sy.run===me&&Sy.s===s&&!document.hidden;
   while(on()){try{
       const c=pref.get('sync',{}),wait=Sy.state==='on'?50:0,r=await s.changes(c.since||0,wait);if(!on())return;
       await inLine(async()=>{if(!on())return;
         if(r.restarted)pref.set('sync',{...pref.get('sync'),era:uid(),since:0});
-        const by=new Map(Object.entries(pref.get('again',{}))),again={};for(const i of r.items){const m=/^tempest\/([A-Za-z0-9-]{1,40})\/(.+)$/.exec(i.path);if(m)by.set(m[1],{...by.get(m[1]),[m[2]]:{rev:i.rev,gone:i.gone}})}
+        shelfLib.lib.news(r.items);const by=new Map(Object.entries(pref.get('again',{}))),again={};for(const i of r.items){const m=/^tempest\/([A-Za-z0-9-]{1,40})\/(.+)$/.exec(i.path);if(m)by.set(m[1],{...by.get(m[1]),[m[2]]:{rev:i.rev,gone:i.gone}})}
         for(const [id,items] of by){const news=[];for(const [k,i] of Object.entries(items))if(k==='book'||k.startsWith('page/'))news.push((await baseOf(id,k==='book'?k:k.slice(5))).rev!==i.rev);if(news.some(Boolean)){say('now');try{await meet(id,items)}catch(e){if(e.why)throw e;console.warn('sync: one notebook waits:',e.message);again[id]=items}}}
-        await sendAll();pref.set('sync',{...pref.get('sync'),since:r.since});pref.set('again',again);pref.now();say('on');Sy.at=Date.now()});rest=3000}
-    catch(e){if(!on())return;trouble(e);if(e.why==='words')return;
+        await sendAll();pref.set('sync',{...pref.get('sync'),since:r.since});pref.set('again',again);pref.now();say('on');Sy.at=Date.now()});if(!was){was=true;shelfLib.lib.online()}rest=3000}
+    catch(e){if(!on())return;was=false;trouble(e);if(e.why==='words')return;
       // it may have a new address, or this device is home again
       if(e.why==='offline'){const c=pref.get('sync',{});if(await s.seek([c.address],find).catch(()=>false)){if(!on())return;pref.set('sync',{...pref.get('sync'),last:s.address});rest=3000;continue}if(!on())return}
       await new Promise(k=>{Sy.wake=k;setTimeout(k,rest)});rest=Math.min(60000,rest*2)}}}
@@ -489,7 +533,7 @@ async function syncSetup(){
 
 /* ---- starting ---- */
 // Android's back button: closes what's open, then the notebook; false lets the app go to the background
-window.tempestBack=()=>{for(const k of ['ask','menu','pages','opts'])if(!$(k).hidden){$(k).hidden=true;return true}if(full){full=false;Droid?.full(false);return true}if(B.classList.contains('bare')){$('moon').click();return true}if(cur){$('back').click();return true}return false};
+window.tempestBack=()=>{for(const k of ['ask','menu','pages','opts'])if(!$(k).hidden){$(k).hidden=true;return true}if(shelfLib.back())return true;if(full){full=false;Droid?.full(false);return true}if(B.classList.contains('bare')){$('moon').click();return true}if(cur){$('back').click();return true}return false};
 // files opened with or shared to Tempest
 let taking=Promise.resolve();
 window.tempestIn=()=>taking=taking.then(async()=>{const fs=[];for(const f of await Keep.incoming())try{const r=await fetch('/_in/'+f.id);if(!r.ok)throw Error();fs.push(new File([await r.blob()],f.name,{type:f.type}))}catch{toast(f.name+' couldn’t be read.')}

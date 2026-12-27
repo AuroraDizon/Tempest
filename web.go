@@ -29,10 +29,11 @@ import (
 var webFS embed.FS
 
 type App struct {
-	shelf Shelf
-	home  *synchome.Home // the switch "Use this PC to sync my devices"
-	port  int
-	token string
+	shelf  Shelf
+	home   *synchome.Home // the switch "Use this PC to sync my devices"
+	reader Reader
+	port   int
+	token  string
 
 	mu      sync.Mutex
 	tickets map[string]time.Time
@@ -45,7 +46,7 @@ type App struct {
 func newID(n int) string { b := make([]byte, n); rand.Read(b); return hex.EncodeToString(b) }
 
 func newApp(dir, copies string) *App {
-	return &App{home: synchome.NewHome(), shelf: Shelf{dir: dir, copies: copies}, token: newID(24), tickets: map[string]time.Time{}, windows: map[chan struct{}]bool{}, seen: time.Now().Add(time.Minute)}
+	return &App{home: synchome.NewHome(), shelf: Shelf{dir: dir, copies: copies}, reader: Reader{dir: filepath.Join(dir, "reader")}, token: newID(24), tickets: map[string]time.Time{}, windows: map[chan struct{}]bool{}, seen: time.Now().Add(time.Minute)}
 }
 
 type pong struct {
@@ -107,7 +108,7 @@ func (a *App) ServeHTTP(w http.ResponseWriter, r *http.Request) {
 	h.Set("Referrer-Policy", "no-referrer")
 	h.Set("X-Frame-Options", "DENY")
 	h.Set("Cache-Control", "no-store")
-	h.Set("Content-Security-Policy", "default-src 'self'; style-src 'self' 'unsafe-inline'; img-src 'self' data: blob:; font-src 'self' data: blob:; connect-src 'self' data: blob:; worker-src 'self' blob:; object-src 'none'; frame-ancestors 'none'; base-uri 'none'; form-action 'none'")
+	h.Set("Content-Security-Policy", "default-src 'self'; script-src 'self' 'wasm-unsafe-eval'; style-src 'self' 'unsafe-inline'; img-src 'self' data: blob:; font-src 'self' data: blob:; connect-src 'self' data: blob:; worker-src 'self' blob:; object-src 'none'; frame-ancestors 'none'; base-uri 'none'; form-action 'none'")
 	// a web page somewhere else can't reach in under another name
 	if r.Host != fmt.Sprintf("127.0.0.1:%d", a.port) {
 		http.Error(w, "Tempest only answers on this computer.", 403)
@@ -171,6 +172,10 @@ func (a *App) files_(w http.ResponseWriter, r *http.Request, p string) {
 		a.net(w, r)
 	case p == "/_home" || p == "/_find":
 		a.home.ServeHTTP(w, r)
+	case p == "/_read" || p == "/_read/get":
+		a.read(w, r)
+	case strings.HasPrefix(p, "/_reader/"):
+		a.readerFile(w, p[9:])
 	case p == "/_live": // held open by the window for as long as it lives
 		a.live(w, r)
 	case p == "/_in/":
@@ -245,6 +250,14 @@ func (a *App) files_(w http.ResponseWriter, r *http.Request, p string) {
 		switch r.Method {
 		case "GET":
 			send(w, at)
+		case "DELETE":
+			if !goodMoment.MatchString(name) {
+				http.Error(w, "bad name", 400)
+				return
+			}
+			if err := os.Remove(at); err != nil && !os.IsNotExist(err) {
+				fail(w, err)
+			}
 		case "PUT":
 			if r.ContentLength < 0 {
 				http.Error(w, "no length", 411)
@@ -315,7 +328,7 @@ func send(w http.ResponseWriter, name string) {
 
 // not from the PC's registry, which can be wrong
 func kind(name string) string {
-	t := map[string]string{".js": "text/javascript; charset=utf-8", ".css": "text/css; charset=utf-8", ".html": "text/html; charset=utf-8", ".json": "application/json",
+	t := map[string]string{".js": "text/javascript; charset=utf-8", ".mjs": "text/javascript; charset=utf-8", ".wasm": "application/wasm", ".css": "text/css; charset=utf-8", ".html": "text/html; charset=utf-8", ".json": "application/json",
 		".woff2": "font/woff2", ".ttf": "font/ttf", ".png": "image/png", ".webp": "image/webp", ".jpg": "image/jpeg", ".jpeg": "image/jpeg", ".gif": "image/gif", ".bmp": "image/bmp", ".pdf": "application/pdf", ".txt": "text/plain; charset=utf-8"}[strings.ToLower(filepath.Ext(name))]
 	if t == "" {
 		return "application/octet-stream"

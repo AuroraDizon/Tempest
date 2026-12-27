@@ -29,5 +29,5 @@ const Merge=(()=>{
   const page=(b,m,t)=>fields(b,m,t,{layers:some((b,m,t)=>list(b,m,t,id,layer)),tabs:some((b,m,t)=>list(b,m,t,tabKey,(b,m)=>m))});
   const all=(b,m,t)=>{const l=[...new Set([...m||[],...t||[]])].sort();return l.length?l:undefined};
   function book(b,m,t){const o=fields(b,m,t,{pages:(b,m,t)=>{const l=list(b,m,t,id,page);return l.length?l:t},have:all,changed:(b,m,t)=>Math.max(m||0,t||0)});return o}
-  return{things,book,prints,eq};
+  return{things,book,prints,print,eq};
 })();
