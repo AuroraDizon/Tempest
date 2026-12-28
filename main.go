@@ -15,7 +15,7 @@ import (
 	"tempest/synchome"
 )
 
-const appVersion = "1.7.0"
+const appVersion = "1.7.1"
 
 const firstPort = 47921
 

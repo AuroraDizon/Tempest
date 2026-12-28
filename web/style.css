@@ -30,6 +30,7 @@ h1{font:400 44px/1 Fell,Garamond,serif;margin:0}
 #books small{color:var(--soft);font-size:16px}
 #books .x{position:absolute;right:-8px;bottom:14px;color:var(--soft)}
 #bin{display:block;width:100%;text-align:start;color:var(--soft);padding-inline:0;margin-top:34px}
+#news{color:var(--soft);font-size:16px;padding-inline:0}
 #newer{margin-top:22px;display:block}
 #where{color:var(--soft);font-size:16px;margin-top:44px}
 

@@ -4,7 +4,7 @@ The pages in `web/` are shared by both apps. The Go files here are the Windows a
 
 **Windows** (needs Go and Python 3):
 
-    python3 tools/winres.py tempest.ico 1.7.0
+    python3 tools/winres.py tempest.ico 1.7.1
     GOOS=windows GOARCH=amd64 go build -trimpath -ldflags "-H windowsgui" -o Tempest.exe .
 
 **Android** (Windows or Linux; needs Python 3, a JDK, and build tools 35 and platform android-35 from the Android SDK):
@@ -29,7 +29,7 @@ The pages in `web/` are shared by both apps. The Go files here are the Windows a
 
 ## Updates
 
-The app asks the home server it syncs with for a newer version, fetches and checks it, and offers it (`synchome/fresh.go`, `Fresh.java`, `update.js`; all but `Fresh.java` are copies from Solless Sync). Bring a new version to the server with Solless Sync's `tools/publish`.
+The app asks the home server it syncs with, and GitHub unless that's turned off, for a newer version, fetches and checks it, and offers it (`synchome/fresh.go`, `Fresh.java`, `update.js`; all but `Fresh.java` are copies from Solless Sync). A release on GitHub needs `update.json`, the signed list, beside the program and the APK; Solless Sync's `tools/publish` makes it, and brings a version to a home server. A fork puts its own project and public key in `synchome/fresh.go`, `synchome/apps.go` and `Fresh.java`.
 
 ## Tests
 

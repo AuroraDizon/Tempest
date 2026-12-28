@@ -300,8 +300,8 @@ public class Main extends Activity {
             pool.execute(new Runnable() { public void run() { js("netDone(" + id + "," + Read.answer(ask).replace("\u2028", "\\u2028").replace("\u2029", "\\u2029") + ")"); } });
         }
         /* a newer version from the home server (Fresh.java) */
-        @JavascriptInterface public void fresh(final int id, final String at) {
-            pool.execute(new Runnable() { public void run() { js("netDone(" + id + "," + Fresh.look(Main.this, at) + ")"); } });
+        @JavascriptInterface public void fresh(final int id, final String at, final boolean github) {
+            pool.execute(new Runnable() { public void run() { js("netDone(" + id + "," + Fresh.look(Main.this, at, github) + ")"); } });
         }
         @JavascriptInterface public String freshInstall() { return Fresh.install(Main.this); }
         @JavascriptInterface public void netDrop(int id) {

@@ -26,7 +26,7 @@ Everything stays on your own devices. If you want the same notebooks on several 
 - **Windows:** download `Tempest.exe`, put it wherever you like and open it. It needs Microsoft Edge (part of Windows) or Google Chrome. Windows may say it doesn't know this app: choose More info, then Run anyway.
 - **Android 10 or newer:** download the `.apk` on the device and open it. Android asks before it installs apps from outside the Play Store.
 
-To update, replace the old `Tempest.exe`, or install the new `.apk` over the old app. Your notebooks stay.
+New versions come by themselves: the app looks on GitHub, checks that the update is signed, and offers it. You can turn that off. Your notebooks stay.
 
 On Android, handwriting is read by Google's ML Kit, on the device. It tells Google how it's used, such as the kind of device and its speed, but not what you write.
 

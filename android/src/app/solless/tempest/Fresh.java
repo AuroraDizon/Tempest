@@ -28,7 +28,7 @@ import java.security.DigestInputStream;
 import java.security.MessageDigest;
 
 /*
- * Updates, from the home server this app syncs with (synchome/apps.go). A newer app is fetched and waits in the
+ * Updates, from the home server this app syncs with (synchome/apps.go) or from the public releases on GitHub. A newer app is fetched and waits in the
  * cache until it's asked for. What makes it safe is Android itself: it only puts an app in this one's place that
  * was signed with the same key and is newer.
  */
@@ -36,44 +36,59 @@ public class Fresh extends BroadcastReceiver {
     static final String TAG = "Fresh";
     static File waiting;
 
-    /* {"ready":"1.8.0"}, {} when there's nothing new, or {"error":...} */
-    static synchronized String look(Context c, String at) {
-        JSONObject out = new JSONObject();
+    static final String GITHUB = "https://github.com/AuroraDizon/Tempest/releases/"; // a fork puts its own here
+
+    /* {"ready":"1.8.0"}, {} when there's nothing new, or {"error":...}. at: the home server, or "" */
+    static synchronized String look(Context c, String at, boolean github) {
         try {
-            URL u = new URL(at);
-            if (!u.getProtocol().matches("https?")) return "{}";
-            String apps = u.getProtocol() + "://" + u.getAuthority() + "/v1/apps", app = "tempest";
-            ByteArrayOutputStream b = new ByteArrayOutputStream();
-            if (!get(apps, b)) return "{}"; // an older server
-            JSONObject all = new JSONObject(b.toString("UTF-8")).getJSONObject("apps");
-            if (!all.has(app)) return "{}";
-            JSONObject l = new JSONObject(new String(Base64.decode(all.getJSONObject(app).getString("list"), Base64.DEFAULT), "UTF-8"));
-            String v = l.getString("version"), want = l.getJSONObject("files").optString("android.apk");
-            if (!app.equals(l.getString("app")) || !v.matches("[0-9.]{3,20}") || want.isEmpty() || !newer(v, c.getPackageManager().getPackageInfo(c.getPackageName(), 0).versionName)) return "{}";
-            File dir = new File(c.getCacheDir(), "fresh"), to = new File(dir, v + ".apk");
+            String have = c.getPackageManager().getPackageInfo(c.getPackageName(), 0).versionName, app = "tempest", best = have, want = "", from = "";
+            if (at.matches("https?://[^/]+/?.*")) try {
+                URL u = new URL(at);
+                String apps = u.getProtocol() + "://" + u.getAuthority() + "/v1/apps";
+                ByteArrayOutputStream b = new ByteArrayOutputStream();
+                if (get(apps, b, false)) {
+                    JSONObject all = new JSONObject(b.toString("UTF-8")).getJSONObject("apps");
+                    JSONObject l = all.has(app) ? list(all.getJSONObject(app)) : null;
+                    if (l != null && newer(l.getString("version"), best)) { best = l.getString("version"); want = l.getJSONObject("files").optString("android.apk"); from = apps + "/" + app + "/android.apk"; }
+                }
+            } catch (Exception e) { Log.w(TAG, e); }
+            if (github) try {
+                ByteArrayOutputStream b = new ByteArrayOutputStream();
+                if (get(GITHUB + "latest/download/update.json", b, true)) {
+                    JSONObject l = list(new JSONObject(b.toString("UTF-8")));
+                    if (l != null && newer(l.getString("version"), best)) { best = l.getString("version"); want = l.getJSONObject("files").optString("android.apk"); from = GITHUB + "download/v" + best + "/Tempest-" + best + ".apk"; }
+                }
+            } catch (Exception e) { Log.w(TAG, e); }
+            if (want.isEmpty()) return "{}";
+            File dir = new File(c.getCacheDir(), "fresh"), to = new File(dir, best + ".apk");
             if (!to.exists() || !want.equals(sum(to))) {
                 Shelf.drop(dir);
                 dir.mkdirs();
                 File part = new File(dir, "part");
                 OutputStream o = new FileOutputStream(part);
                 boolean got;
-                try { got = get(apps + "/" + app + "/android.apk", o); } finally { o.close(); }
+                try { got = get(from, o, from.startsWith(GITHUB)); } finally { o.close(); }
                 if (!got || !want.equals(sum(part)) || !part.renameTo(to)) { part.delete(); return "{\"error\":\"It didn't arrive whole.\"}"; }
             }
             PackageInfo p = c.getPackageManager().getPackageArchiveInfo(to.getPath(), 0);
             if (p == null || !c.getPackageName().equals(p.packageName)) { to.delete(); return "{\"error\":\"It isn't this app.\"}"; }
             waiting = to;
-            return out.put("ready", v).toString();
+            return new JSONObject().put("ready", best).toString();
         } catch (Exception e) {
             Log.w(TAG, e);
-            return "{\"error\":\"The home server couldn't be asked.\"}";
+            return "{\"error\":\"It couldn't be fetched.\"}";
         }
     }
 
-    static boolean get(String at, OutputStream to) throws IOException {
-        HttpURLConnection h = (HttpURLConnection) new URL(at).openConnection(Proxy.NO_PROXY);
+    static JSONObject list(JSONObject signed) throws Exception {
+        JSONObject l = new JSONObject(new String(Base64.decode(signed.getString("list"), Base64.DEFAULT), "UTF-8"));
+        return "tempest".equals(l.getString("app")) && l.getString("version").matches("\\d{1,4}(\\.\\d{1,4}){1,3}") ? l : null;
+    }
+
+    static boolean get(String at, OutputStream to, boolean follow) throws IOException {
+        HttpURLConnection h = (HttpURLConnection) (follow ? new URL(at).openConnection() : new URL(at).openConnection(Proxy.NO_PROXY));
         try {
-            h.setInstanceFollowRedirects(false);
+            h.setInstanceFollowRedirects(follow); // GitHub keeps its files elsewhere; a home server sends nobody on
             h.setUseCaches(false);
             h.setConnectTimeout(6000);
             h.setReadTimeout(60000);

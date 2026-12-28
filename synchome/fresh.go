@@ -1,6 +1,7 @@
 package synchome
 
-// Updates for the Windows apps, from the home server they sync with (apps.go). The new program is put beside
+// Updates for the Windows apps, from the home server they sync with (apps.go) or from the public releases on
+// GitHub, whichever has the newest. The new program is put beside
 // this one and checked: its list must be signed, for this app, and newer. It takes this one's place when that's
 // asked for, or when the window is closed. If the new one doesn't start, the old one is put back and carries on.
 //
@@ -78,7 +79,7 @@ func (f *Fresh) ServeHTTP(w http.ResponseWriter, r *http.Request) {
 	if r.Method == "POST" {
 		switch q := r.URL.Query(); q.Get("do") {
 		case "look":
-			err := f.look(r.Context(), q.Get("at"))
+			err := f.look(r.Context(), q.Get("at"), q.Get("public") != "")
 			f.mu.Lock()
 			f.failed = ""
 			if err != nil {
@@ -107,33 +108,91 @@ func (f *Fresh) ServeHTTP(w http.ResponseWriter, r *http.Request) {
 	say(w, 200, f.State())
 }
 
-func (f *Fresh) look(ctx context.Context, at string) error {
-	f.one.Lock()
-	defer f.one.Unlock()
+// GitHub is where the public releases are; a fork puts its own here. SOLLESS_RELEASES is for tests.
+var GitHub = "https://github.com/AuroraDizon"
+
+// repo is the app's name there, and the name of its files.
+var repo = map[string]string{"tempest": "Tempest", "neptune": "Neptune"}
+
+// offer is a version somebody has, and where its program is.
+type offer struct {
+	list List
+	from string
+}
+
+func (f *Fresh) home(ctx context.Context, at string) (o offer, bad bool) {
 	u, err := url.Parse(at)
 	if err != nil || u.Scheme != "http" && u.Scheme != "https" || u.Host == "" {
-		return errors.New("That isn't a home server.")
+		return
 	}
 	at = u.Scheme + "://" + u.Host + "/v1/apps"
-	ctx, stop := context.WithTimeout(context.WithoutCancel(ctx), 20*time.Minute)
-	defer stop()
-	r, err := fetch(ctx, at)
+	r, err := fetch(ctx, straight, at)
 	if err != nil {
-		return nil // an older server, or none: nothing to say about it
+		return // an older server, or none: nothing to say about it
 	}
+	defer r.Body.Close()
 	var all struct{ Apps map[string]signed }
-	err = json.NewDecoder(io.LimitReader(r.Body, 1<<20)).Decode(&all)
-	r.Body.Close()
-	g, ok := all.Apps[f.App]
-	if err != nil || !ok {
-		return nil
+	if json.NewDecoder(io.LimitReader(r.Body, 1<<20)).Decode(&all) != nil {
+		return
 	}
+	g, ok := all.Apps[f.App]
+	if !ok {
+		return
+	}
+	return f.checked(g, func(string) string { return at + "/" + f.App + "/windows.exe" })
+}
+
+// public asks GitHub for the newest release: its file update.json is the signed list.
+func (f *Fresh) public(ctx context.Context) (o offer, bad bool) {
+	at := GitHub
+	if t := os.Getenv("SOLLESS_RELEASES"); t != "" {
+		at = t
+	}
+	at += "/" + repo[f.App] + "/releases/"
+	r, err := fetch(ctx, http.DefaultClient, at+"latest/download/update.json")
+	if err != nil {
+		return // no internet, or a release from before this
+	}
+	defer r.Body.Close()
+	var g signed
+	if json.NewDecoder(io.LimitReader(r.Body, 1<<20)).Decode(&g) != nil {
+		return
+	}
+	return f.checked(g, func(v string) string { return at + "download/v" + v + "/" + repo[f.App] + ".exe" })
+}
+
+func (f *Fresh) checked(g signed, from func(version string) string) (o offer, bad bool) {
 	l, err := g.check()
 	if err != nil || l.App != f.App {
-		return errors.New("The update on the home server isn't signed by the makers, so it won't be installed.")
+		return o, true
 	}
-	want := l.Files["windows.exe"]
-	if bad, _ := os.ReadFile(filepath.Join(f.Dir, "update-failed")); !Newer(l.Version, f.Now) || want == "" || string(bad) == l.Version || f.State().Ready == l.Version {
+	return offer{l, from(l.Version)}, false
+}
+
+// look asks the home server, if there is one, and GitHub if that's wanted, and fetches the newest.
+func (f *Fresh) look(ctx context.Context, at string, public bool) error {
+	f.one.Lock()
+	defer f.one.Unlock()
+	ctx, stop := context.WithTimeout(context.WithoutCancel(ctx), 20*time.Minute)
+	defer stop()
+	short, done := context.WithTimeout(ctx, 25*time.Second)
+	defer done()
+	best, bad := f.home(short, at)
+	if public {
+		o, b := f.public(short)
+		if bad = bad || b; o.from != "" && (best.from == "" || Newer(o.list.Version, best.list.Version)) {
+			best = o
+		}
+	}
+	if best.from == "" {
+		if bad {
+			return errors.New("An update was offered that isn't signed by the makers, so it won't be installed.")
+		}
+		return nil
+	}
+	l, want := best.list, best.list.Files["windows.exe"]
+	ready := f.State().Ready
+	if bad, _ := os.ReadFile(filepath.Join(f.Dir, "update-failed")); !Newer(l.Version, f.Now) || want == "" || string(bad) == l.Version || ready != "" && !Newer(l.Version, ready) {
 		return nil
 	}
 	exe, err := ownPath()
@@ -141,7 +200,10 @@ func (f *Fresh) look(ctx context.Context, at string) error {
 		return err
 	}
 	if sumOf(exe+".new") != want { // it may be here already, from last time
-		if err := download(ctx, at+"/"+f.App+"/windows.exe", exe+".new", want); err != nil {
+		f.mu.Lock()
+		f.ready = "" // the older one that was waiting is about to be replaced
+		f.mu.Unlock()
+		if err := download(ctx, best.from, exe+".new", want); err != nil {
 			return err
 		}
 	}
@@ -153,15 +215,15 @@ func (f *Fresh) look(ctx context.Context, at string) error {
 
 var straight = &http.Client{CheckRedirect: func(*http.Request, []*http.Request) error { return http.ErrUseLastResponse }}
 
-func fetch(ctx context.Context, at string) (*http.Response, error) {
+func fetch(ctx context.Context, by *http.Client, at string) (*http.Response, error) {
 	q, err := http.NewRequestWithContext(ctx, "GET", at, nil)
 	if err != nil {
 		return nil, err
 	}
-	r, err := straight.Do(q)
+	r, err := by.Do(q)
 	if err == nil && r.StatusCode != 200 {
 		r.Body.Close()
-		err = errors.New("The home server answered " + strconv.Itoa(r.StatusCode) + ".")
+		err = errors.New("It answered " + strconv.Itoa(r.StatusCode) + ".")
 	}
 	return r, err
 }
@@ -178,7 +240,7 @@ func sumOf(name string) string {
 }
 
 func download(ctx context.Context, at, to, want string) error {
-	r, err := fetch(ctx, at)
+	r, err := fetch(ctx, http.DefaultClient, at)
 	if err != nil {
 		return errors.New("The download didn't work. It's tried again later.")
 	}

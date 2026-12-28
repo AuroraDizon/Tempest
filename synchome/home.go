@@ -33,7 +33,7 @@ import (
 )
 
 // Version goes up with every change to this package: a newer app then replaces the running copy.
-const Version = "1.3.0"
+const Version = "1.3.1"
 
 const flagName = "-sync-home"
 
