@@ -32,6 +32,6 @@ On Android, handwriting is read by Google's ML Kit, on the device. It tells Goog
 
 ## License
 
-MIT, see [LICENSE](LICENSE). ML Kit, inside the Android app, is Google's and under [its own terms](https://developers.google.com/ml-kit/terms). Made with Claude.
+MIT, see [LICENSE](LICENSE). ML Kit, inside the Android app, is Google's and under [its own terms](https://developers.google.com/ml-kit/terms).
 
 To build it yourself, see [BUILDING.md](BUILDING.md). The licenses of others' works are in web/fonts, web/vendor and web/words-LICENSE.txt.
