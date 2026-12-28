@@ -13,7 +13,7 @@ Image.frombytes('RGB',(1200,900),os.urandom(1200*900*3)).save(${JSON.stringify(d
 for i in range(3):c.drawImage(${JSON.stringify(d+'/n.png')},50,300,400,300);c.drawString(80,700,'Page %d'%i);c.showPage()
 c.save()`]);console.log('size',fs.statSync(big).size);
 await p.setInputFiles('#file',big);await p.waitForSelector('#desk:not([hidden])');await p.waitForTimeout(500);const id=fs.readdirSync(d+'/notebooks')[0],B=d+'/notebooks/'+id;is('PDF arrived whole',fs.readFileSync(B+'/files/original.pdf').equals(fs.readFileSync(big)),true);
-const pen=(y,n=1)=>p.evaluate(([y,n])=>{const s=document.querySelector('.sheet'),f=(t,x,y)=>s.dispatchEvent(new PointerEvent(t,{pointerId:9,pointerType:'pen',pressure:.5,clientX:x,clientY:y,bubbles:true,button:0,buttons:1}));for(let k=0;k<n;k++){f('pointerdown',200,y+k*4);for(let i=0;i<20;i++)f('pointermove',200+i*9,y+k*4+i*2);f('pointerup',380,y+k*4+40)}},[y,n]);
+const pen=(y,n=1)=>p.evaluate(([y,n])=>{const s=document.querySelector('.sheet.on'),f=(t,x,y)=>s.dispatchEvent(new PointerEvent(t,{pointerId:9,pointerType:'pen',pressure:.5,clientX:x,clientY:y,bubbles:true,button:0,buttons:1}));for(let k=0;k<n;k++){f('pointerdown',200,y+k*4);for(let i=0;i<20;i++)f('pointermove',200+i*9,y+k*4+i*2);f('pointerup',380,y+k*4+40)}},[y,n]);
 await p.tap('#t-pen');await pen(200);const ink=()=>{const f=fs.readdirSync(B+'/pages').map(n=>JSON.parse(fs.readFileSync(B+'/pages/'+n))).map(x=>x.length);return f.reduce((a,b)=>a+b)};
 await p.evaluate(()=>tempestHide());is('saved at once when leaving',ink(),1);
 await p.tap('#t-pic');await p.tap('.list button:text("Paste")');await p.waitForSelector('.sel');await p.waitForTimeout(500);is('copied picture',[ink(),fs.readdirSync(B+'/pics').length],[2,1]);

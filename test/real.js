@@ -16,11 +16,11 @@ await p.setInputFiles('#file',P+'/odd.pdf');await p.waitForSelector('#desk:not([
 is('nothing written, no copy',walk(out),[]);
 // the same marks on all four pages: a cross, a highlight, words, a picture
 const png=await p.evaluate(()=>{const c=document.createElement('canvas');c.width=300;c.height=200;const g=c.getContext('2d');g.fillStyle='#246';g.fillRect(0,0,150,200);return c.toDataURL('image/png').split(',')[1]});
-for(let i=0;i<4;i++){await p.$eval('#view',(v,i)=>v.scrollTop=document.querySelectorAll('.sheet')[i].offsetTop-64,i);await p.waitForTimeout(150);const y=await p.$$eval('.sheet',(e,i)=>e[i].getBoundingClientRect().top,i);
+for(let i=0;i<4;i++){await p.click('#count');await p.click(`#pages li:nth-child(${i+1}) .go`);await p.click('#pages header button');await p.waitForTimeout(150);const y=await p.$$eval('.sheet',(e,i)=>e[i].getBoundingClientRect().top,i);
  await p.click('#t-pen');await line(p,[[100,y+100],[300,y+200],[500,y+120]]);await p.click('#t-hi');await line(p,[[90,y+260],[400,y+262]]);
  await p.click('#t-type');await p.mouse.click(150,y+320);await p.keyboard.type(i===1?'Привет 日本 ok':'Typed words, fine');await p.keyboard.press('Escape');
  if(i%2===0){await p.setInputFiles('#image',{name:'a.png',mimeType:'image/png',buffer:Buffer.from(png,'base64')});await p.waitForSelector('.sel')}}
-await p.click('#t-hand');await p.waitForTimeout(500);for(let i=0;i<4;i++){await p.$eval('#view',(v,i)=>v.scrollTop=document.querySelectorAll('.sheet')[i].offsetTop-64,i);await p.waitForTimeout(300);await p.locator('.sheet').nth(i).screenshot({path:`r-page${i+1}.png`})}
+await p.click('#t-hand');await p.waitForTimeout(500);for(let i=0;i<4;i++){await p.click('#count');await p.click(`#pages li:nth-child(${i+1}) .go`);await p.click('#pages header button');await p.waitForTimeout(300);await p.locator('.sheet').nth(i).screenshot({path:`r-page${i+1}.png`})}
 await p.click('#back');await until('copy made',()=>walk(out).includes('odd.pdf'));let bk=books(d)[0],k=inks(d,bk);is('ink on disk',k.map(x=>x.length),[4,3,4,3]);
 fs.copyFileSync(out+'/odd.pdf','r-odd.pdf');for(const f of ['Fresh','x'])0;execFileSync('pdftoppm',['-r','100','-png','r-odd.pdf','r-pdf']);
 is('original untouched',fs.readFileSync(`${d}/data/notebooks/${bk.id}/files/original.pdf`).equals(fs.readFileSync(P+'/odd.pdf')),true);
@@ -37,7 +37,7 @@ await p.click('li:has-text("Mine") .x');await p.click('.list button:text("Remove
 const copy=out+'/School/'+fs.readdirSync(out+'/School')[0];await p.setInputFiles('#file',copy);await p.waitForSelector('#desk:not([hidden])');await p.waitForTimeout(300);is('same one',books(d).length,1);await p.context().close();s.c.kill();
 // on another device, handed over on the command line: everything is still there to change
 const e=tmp();s=await serve(e,[copy]);p=await open(s.url);await p.waitForSelector('#desk:not([hidden])');await p.waitForTimeout(700);is('name',await p.inputValue('#name'),'Storm: notes?');let o=books(e)[0];{const flat=x=>x.map(q=>q.map(t=>Object.entries(t).sort((a,b)=>a[0]<b[0]?-1:1)));is('same ink',JSON.stringify(flat(inks(e,o)))===JSON.stringify(flat(k)),true)};is('id kept',o.id,bk.id);
-await p.locator('.sheet').first().screenshot({path:'r-other1.png'});await p.click('#t-pen');await p.$eval('#view',v=>v.scrollTop=0);await line(p,[[100,600],[500,640]]);await p.click('#back');await until('its own copy',()=>walk(e+'/Documents/Tempest').length);
+await p.locator('.sheet.on').screenshot({path:'r-other1.png'});await p.click('#t-pen');await line(p,[[100,600],[500,640]]);await p.click('#back');await until('its own copy',()=>walk(e+'/Documents/Tempest').length);
 const newer='r-newer.pdf';fs.copyFileSync(e+'/Documents/Tempest/School/'+walk(e+'/Documents/Tempest/School')[0],newer);
 // back on the first one: asks
 s=await serve(d);p=await open(s.url);await p.setInputFiles('#file',newer);await p.waitForSelector('.list button:text("Replace")');await p.screenshot({path:'r-ask.png'});await p.click('.list button:text("Replace")');await p.waitForSelector('#desk:not([hidden])');await p.waitForTimeout(500);

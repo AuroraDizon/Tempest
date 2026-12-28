@@ -4,7 +4,7 @@ The pages in `web/` are shared by both apps. The Go files here are the Windows a
 
 **Windows** (needs Go and Python 3):
 
-    python3 tools/winres.py tempest.ico 1.5.0
+    python3 tools/winres.py tempest.ico 1.6.0
     GOOS=windows GOARCH=amd64 go build -trimpath -ldflags "-H windowsgui" -o Tempest.exe .
 
 **Android** (Windows or Linux; needs Python 3, a JDK, and build tools 35 and platform android-35 from the Android SDK):
@@ -47,7 +47,8 @@ For the tablet tests, download `org.json:json:20240303` from Maven Central, then
 - `node test/find.js ./tempest ../SollessSync/solless-sync`: finding typed words in library PDFs
 - `node test/windows.js ./tempest test/pdfs/a.pdf`: the pages
 - `node test/real.js ./tempest test/pdfs`: files on disk and the PDF copies (`odd.pdf` has turned and cropped pages, `locked.pdf` an owner password)
-- `node test/swipe.js ./tempest test/pdfs`: turning pages with a finger
+- `node test/swipe.js ./tempest test/pdfs`: turning pages with a finger, and adding one past the end
+- `node test/pens.js ./tempest`: the calligraphy pens, moving things to another page, zooming back to the whole page
 - `node test/android.js web test/cls test/pdfs/a.pdf`: the tablet's pages with the real Java files
 - `node test/home.js ./tempest test/cls web test/pdfs OLDER`: "Use this PC to sync my devices" (needs port 47931 free). `OLDER` is this same code built with a lower `Version` in `synchome/home.go`
 - `node test/sync.js ./tempest ../SollessSync/solless-sync test/cls web test/pdfs`: a tablet, two PCs and the real server

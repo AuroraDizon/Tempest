@@ -10,7 +10,7 @@ const I={back:'<path d="M15 5l-7 7 7 7"/>',more:'<circle cx="5" cy="12" r="1"/><
 const svg=n=>`<svg viewBox="0 0 24 24" aria-hidden="true">${I[n]}</svg>`;
 const make=(t,o={},...k)=>{const e=Object.assign(document.createElement(t),o);e.append(...k);return e};
 
-const VERSION='1.5.0',extra={}/*more kinds of page*/;
+const VERSION='1.6.0',extra={}/*more kinds of page*/;
 let toastT;window.toast=function toast(t,act,fn){$('toast').replaceChildren(make('span',{textContent:t}));if(act)$('toast').append(make('button',{textContent:act,onclick(){$('toast').hidden=true;fn()}}));$('toast').hidden=false;clearTimeout(toastT);toastT=setTimeout(()=>$('toast').hidden=true,act?7000:4000)};
 const toast=window.toast;
 
@@ -54,7 +54,9 @@ async function under(g,d,p){if(p.k==='pic'){const b=await pic(d,p.pic);if(b)g.dr
 
 /* ---- ink: a page holds things (strokes, words, pictures), each on one of its layers ---- */
 const PEN=[['#14233f','Dark blue'],['#1f5fae','Blue'],['#a8232c','Red'],['#21714a','Green'],['#5b3a8c','Purple']],HI=[['#fbe67a','Yellow'],['#a9e3f5','Blue'],['#f8c2d8','Pink'],['#c5ecb0','Green']],TABC=['#f0c96a','#8cc4ea','#eda3bd','#9fd3a4'];
-const NIBS=[['ball','Pen'],['fount','Fountain pen'],['brush','Brush']];
+// edge: a flat nib {a: its angle, thin: how thick the edge is, by: how much broader than the size chosen, two: a split nib}
+const NIBS=[['ball','Pen'],['fount','Fountain pen'],['brush','Brush'],['copper','Copperplate'],['chisel','Chisel tip',{a:45,thin:.07,by:3.4}],['italic','Italic',{a:35,thin:.24,by:2.2}],['quill','Quill',{a:30,thin:.1,by:3}],['scroll','Scroll pen',{a:45,thin:.06,by:5,two:1}]],ANGLES=[0,20,30,35,45,60,90,135];
+const edgeOf=n=>NIBS.find(q=>q[0]===n)?.[2],inkOf=(l,n=l.n)=>{const e=edgeOf(n);return e?{w:Math.round(l.w*e.by*10)/10,nib:[l.as?.[n]??e.a,e.thin,...(e.two?[1]:[])]}:{w:l.w}};
 const {layersOf,ordered,seg,stroke,lines,ruler}=Draw,onLayer=p=>{const l=layersOf(p);return l.find(q=>q.id===p.on)??l.at(-1)};
 const paint=(g,d,p,again)=>Draw.paint(g,p,{again,skip:editing,picture:id=>pic(d,id)});
 async function thumb(d,p,c,w=300){for(const s of p.ink)if(s.t==='img')await pic(d,s.pic);await base(d,p,c,w);const g=c.getContext('2d');g.setTransform(w/W,0,0,w/W,0,0);paint(g,d,p)}
@@ -158,22 +160,28 @@ const keepNow=()=>{leaving=true;if(cur&&saveT){clearTimeout(saveT);saveT=0;put(c
 addEventListener('pagehide',keepNow);addEventListener('visibilitychange',()=>document.hidden&&keepNow());window.tempestHide=keepNow;
 // the window closed right after a lot was written on one page: wait for it (a little gets there anyway)
 addEventListener('beforeunload',e=>{if(Droid||!cur)return;const n=cur.pages.filter(p=>p.ink&&savedInk.get(p)!==p.ink);keepNow();if(n.some(p=>JSON.stringify(p.ink).length>=20000))e.preventDefault()});
-const fit=()=>Math.min($('view').clientWidth,900);
-const eye=new IntersectionObserver(es=>{for(const e of es){const o=els.get(e.target.dataset.id);if(!o)continue;o.near=e.isIntersecting;o.near?render(o):blank(o)}},{root:$('view'),rootMargin:'700px 4000px'});
+// one page at a time, as large as fits on the screen; only zooming in makes it larger than that
+const fit=p=>{const v=$('view');return Math.max(40,Math.min(v.clientWidth,v.clientHeight*W/p.h))};
 async function openDoc(d){
   try{await whole(d)}catch(e){console.warn(e);return toast('That notebook couldn’t be read.')}
   const uses=new Set([d.id,...d.pages.map(p=>p.src)]);for(const k of [...pdfs.keys()])if(!uses.has(k)&&!sweeping)clearPdf(k); // a copy being made may still be reading one
-  cur=d;d.used=Date.now();undo=[];redo=[];zoom=1;$('shelf').hidden=true;$('desk').hidden=false;$('menu').hidden=$('pages').hidden=true;B.classList.remove('bare');$('name').value=d.name;pref.set('open',d.id);
-  lay();setTool('hand');$('view').scrollTop=d.at*$('roll').scrollHeight;place();tabs();put(d);poke();warp.snap(d).catch(()=>{});return true;
+  cur=d;d.used=Date.now();undo=[];redo=[];zoom=1;els=new Map();$('shelf').hidden=true;$('desk').hidden=false;$('menu').hidden=$('pages').hidden=true;B.classList.remove('bare');$('name').value=d.name;pref.set('open',d.id);
+  nowId=d.pages[Math.max(0,Math.min(d.pages.length-1,Math.floor(d.at*d.pages.length)))].id;lay();setTool('hand');tabs();put(d);poke();warp.snap(d).catch(()=>{});return true;
 }
-function lay(){
-  pickNone();eye.disconnect();els=new Map();$('roll').replaceChildren(...cur.pages.map(p=>{const s=make('div',{className:'sheet'});s.dataset.id=p.id;const o={p,s,k:p.k,u:make('canvas'),b:make('canvas'),h:make('canvas',{className:'hi'})};s.append(o.b,o.h);els.set(p.id,o);return s}),make('button',{id:'endadd',textContent:'Add a page',onclick(){addPage(cur.pages.length)}}));
-  size();for(const o of els.values())eye.observe(o.s);
+function lay(){ // pages that are still the same keep their pictures
+  pickNone();const old=els;els=new Map();$('roll').replaceChildren(...cur.pages.map(p=>{let o=old.get(p.id);if(o?.p!==p||o.k!==p.k){const s=make('div',{className:'sheet'});s.dataset.id=p.id;o={p,s,k:p.k,u:make('canvas'),b:make('canvas'),h:make('canvas',{className:'hi'})};s.append(o.b,o.h)}else ink(o);els.set(p.id,o);return o.s}));
+  const i=cur.pages.findIndex(p=>p.id===nowId);show1(i<0?Math.min(now,cur.pages.length-1):i);
 }
-function size(){const w=fit()*zoom;$('roll').style.width=w+'px';for(const o of els.values()){o.s.style.width=w+'px';o.s.style.height=w*o.p.h/W+'px';for(const t of o.s.querySelectorAll('.words'))t.style.transform=`scale(${w/W})`}}
+// the page at i is on the screen; the ones beside it are drawn already, for turning to them
+let now=0,nowId,rw=0;
+function show1(i){now=i;nowId=cur.pages[i].id;cur.pages.forEach((p,j)=>{const o=els.get(p.id);o.near=Math.abs(j-i)<2;o.s.classList.toggle('on',j===i)});size();for(const o of els.values())if(o.near)render(o);else if(o.drawn)blank(o);
+  $('count').textContent=i+1+' of '+cur.pages.length}
+function size(){rw=innerWidth;const v=$('view'),r=$('roll'),a=cur.pages[now],w=fit(a)*zoom,h=w*a.h/W,wide=w>v.clientWidth+1,tall=h>v.clientHeight+1;v.classList.toggle('fits',!wide&&!tall);
+  const box=[wide?w:v.clientWidth,tall?h:v.clientHeight];r.style.width=box[0]+'px';r.style.height=box[1]+'px';
+  for(const o of els.values())if(o.near){const w=fit(o.p)*zoom,h=w*o.p.h/W;Object.assign(o.s.style,{width:w+'px',height:h+'px',left:Math.max(0,(v.clientWidth-w)/2)+'px',top:Math.max(0,(v.clientHeight-h)/2)+'px'});for(const t of o.s.querySelectorAll('.words'))t.style.transform=`scale(${w/W})`}}
 const blank=o=>{o.drawn=0;for(const c of [o.u,o.b,o.h])c.width=c.height=0};
 async function render(o){ // o.u keeps the bare page, o.b shows it with the ink
-  const w=Math.min(Math.round(fit()*zoom*Math.min(devicePixelRatio||1,2)),2400);if(o.drawn===w)return;o.drawn=w;const c=make('canvas');
+  const w=Math.min(Math.round(fit(o.p)*zoom*Math.min(devicePixelRatio||1,2)),2400);if(o.drawn===w)return;o.drawn=w;const c=make('canvas');
   try{await base(cur,o.p,c,w)}catch{return}if(!o.near)return blank(o);if(o.drawn!==w)return;o.u=c;o.h.width=w;o.h.height=c.height;ink(o)}
 function ink(o){if(!o.drawn||!o.u.width||live?.o===o&&live.s)return;const g=o.b.getContext('2d'),w=o.u.width;if(o.b.width!==w||o.b.height!==o.u.height){o.b.width=w;o.b.height=o.u.height}else g.setTransform(1,0,0,1,0,0);
   g.drawImage(o.u,0,0);g.setTransform(w/W,0,0,w/W,0,0);paint(g,cur,o.p,()=>ink(o));o.h.getContext('2d').clearRect(0,0,o.h.width,o.h.height)}
@@ -181,16 +189,16 @@ function ink(o){if(!o.drawn||!o.u.width||live?.o===o&&live.s)return;const g=o.b.
 function change(list){undo.push(list.map(([p,n])=>({p,n,o:Object.fromEntries(Object.keys(n).map(k=>[k,p[k]]))})));redo=[];for(const [p,n] of list)Object.assign(p,n);after(list.map(q=>q[0]))}
 function after(ps){touched(cur);for(const p of ps){const o=els.get(p.id);if(!o)continue;if(o.k!==p.k){o.k=p.k;if(o.near){o.drawn=0;render(o)}}else ink(o)}btns();tabs();save();if(!$('pages').hidden&&side==='text'&&ps.includes(cur.pages[now]))readSoon()}
 function step(from,to,k){pickNone();const u=from.pop();if(!u)return;to.push(u);
-  if(u.pages){touched(cur);cur.pages=u.pages[k==='o'?0:1];const y=$('view').scrollTop;lay();$('view').scrollTop=y;place()}else{for(const c of u)Object.assign(c.p,c[k]);after(u.map(c=>c.p));const s=els.get(u[0].p.id)?.s,v=$('view');if(s&&(s.offsetTop>v.scrollTop+v.clientHeight-80||s.offsetTop+s.clientHeight<v.scrollTop+80))go(u[0].p)}
+  if(u.pages){touched(cur);const was=cur.pages;cur.pages=u.pages[k==='o'?0:1];const back=cur.pages.find(p=>!was.includes(p));if(back)nowId=back.id;lay()}else{for(const c of u)Object.assign(c.p,c[k]);after(u.map(c=>c.p));if(!u.some(c=>c.p===cur.pages[now]))go(u[0].p)}
   btns();tabs();save();panel()}
 const doUndo=()=>step(undo,redo,'o'),doRedo=()=>step(redo,undo,'n');
-function setPages(next){undo.push({pages:[cur.pages,next]});redo=[];cur.pages=next;touched(cur);const y=$('view').scrollTop;lay();$('view').scrollTop=y;place();btns();tabs();save();panel(true)}
+function setPages(next){undo.push({pages:[cur.pages,next]});redo=[];cur.pages=next;touched(cur);lay();btns();tabs();save();panel(true)}
 function addPage(i){choose('Add a page',false,(k,_,t)=>{let p;if(t){const b=cur.pages[i-1],j=b?.from===t.id?t.pages.findIndex(q=>q.n===b.n&&q.k===b.k&&q.pic===b.pic):-1;[p]=fromTemplate(cur,t,[t.pages[(j+1)%t.pages.length]])}else p=fresh(k);setPages([...cur.pages.slice(0,i),p,...cur.pages.slice(i)]);go(p)})}
-// the page last gone to counts as the current one until the view is scrolled (short pages: several are showing)
-let pinned=null;const go=p=>{const o=els.get(p.id),v=$('view');if(!o)return;v.scrollTop=o.s.offsetTop-64;pinned={p,y:v.scrollTop};place()};
-let now=0;function place(){const y=$('view').scrollTop+$('view').clientHeight*.4,was=now;now=0;cur.pages.forEach((p,i)=>{if(els.get(p.id).s.offsetTop<=y)now=i});if(pinned&&Math.abs(pinned.y-$('view').scrollTop)<2&&cur.pages.includes(pinned.p))now=cur.pages.indexOf(pinned.p);else pinned=null;$('count').textContent=now+1+' of '+cur.pages.length;if(was!==now&&!$('pages').hidden&&side!=='pages')panel()}
-$('view').addEventListener('scroll',()=>{if(!cur)return;place();cur.at=$('view').scrollTop/$('roll').scrollHeight;save()},{passive:true});
-let rs;addEventListener('resize',()=>{if(!cur)return;clearTimeout(rs);rs=setTimeout(()=>{if(!cur)return;const a=cur.at;size();$('view').scrollTop=a*$('roll').scrollHeight;redraw()},120)});
+const go=p=>{const i=cur.pages.indexOf(p),v=$('view'),was=now;if(i<0)return;if(sel&&sel.o.p!==p)pickNone();show1(i);v.scrollLeft=v.scrollTop=0;cur.at=(i+.5)/cur.pages.length;save();if(was!==i&&!$('pages').hidden)side==='pages'?markNow():panel()};
+const markNow=()=>{for(const [i,l] of [...$('pages').querySelectorAll('ol>li')].entries())l.className=i===now?'now':''};
+// the keyboard on the screen takes away height: then the page stays as it is, and the words are brought into sight
+let rs;addEventListener('resize',()=>{if(!cur)return;clearTimeout(rs);rs=setTimeout(()=>{if(!cur)return;const a=document.activeElement;if(Droid&&rw===innerWidth&&a?.matches('input,textarea,.words')){if(a.matches('.words'))a.scrollIntoView({block:'nearest'});return}refit()},120)});
+const refit=()=>{rw=innerWidth;size();redraw()};
 const redraw=()=>{for(const o of els.values())if(o.near)render(o)};
 $('name').onchange=()=>{const n=$('name').value.trim();if(n&&n!==cur.name){cur.name=n;touched(cur)}$('name').value=cur.name;save()};$('name').onkeydown=e=>e.key==='Enter'&&e.target.blur();
 $('back').innerHTML=svg('back');$('more').innerHTML=svg('more');$('mark').innerHTML=svg('tab');$('back').onclick=async()=>{document.activeElement?.blur?.();pickNone();clearTimeout(saveT);saveT=0;clearTimeout(idle);await put(cur);shelf()};
@@ -202,7 +210,7 @@ $('mark').onclick=()=>{const p=cur.pages[now];let c=TABC[(p.tabs?.length??0)%4];
   askName('Tab on page '+(now+1),'','Add',v=>change([[p,{tabs:[...p.tabs||[],{name:v,c}]}]]),[cs,...old]);$('newname').placeholder='A word to find it by'};
 
 /* ---- tools ---- */
-const TOOLS=[['hand','Read and scroll'],['pen','Pen'],['hi','Highlighter'],['rub','Eraser'],['type','Type'],['pic','Add a picture'],['move','Move things']];
+const TOOLS=[['hand','Read and turn pages'],['pen','Pen'],['hi','Highlighter'],['rub','Eraser'],['type','Type'],['pic','Add a picture'],['move','Move things']];
 $('bar').append(...TOOLS.map(([k,n])=>make('button',{id:'t-'+k,title:n,ariaLabel:n,innerHTML:svg(k),onclick(){B.classList.remove('inking');if(k==='pic')Droid?.hasPicture()?picMenu():$('image').click();else if(tool===k&&look[k])opts($('opts').hidden);else setTool(k)}})),make('i'),
   make('button',{id:'undo',title:'Undo',ariaLabel:'Undo',innerHTML:svg('undo'),onclick:doUndo}),make('button',{id:'redo',title:'Redo',ariaLabel:'Redo',innerHTML:svg('redo'),onclick:doRedo}));
 const btns=()=>{$('undo').disabled=!undo.length;$('redo').disabled=!redo.length};
@@ -211,16 +219,22 @@ function setTool(k){tool=k;pickNone();for(const [q] of TOOLS)if(q!=='pic')$('t-'
 function opts(on){$('opts').hidden=!on;if(!on)return;const l=look[tool],set=(k,v)=>{l[k]=v;pref.set('look',look);opts(true)},cs=tool==='pen'?PEN:HI,own=!cs.some(q=>q[0]===l.c);
   const any=make('label',{className:'any',title:'Any color'},make('input',{type:'color',id:'anycolor',ariaLabel:'Any color',value:l.c,oninput(e){l.c=e.target.value;pref.set('look',look)},onchange(){opts(true)}}));if(own)any.style.boxShadow='inset 0 0 0 2px var(--fill)';
   const row=(...k)=>make('div',{},...k);
-  $('opts').replaceChildren(...(tool==='pen'?[row(...NIBS.map(([n,t])=>make('button',{className:'nib',textContent:t,ariaPressed:l.n===n,onclick(){set('n',n)}})))]:[]),
+  $('opts').replaceChildren(...(tool==='pen'?[make('div',{className:'nibs'},...NIBS.map(([n,t])=>make('button',{className:'nib',ariaPressed:l.n===n,onclick(){set('n',n)}},trial(l,n),t))),
+     ...(edgeOf(l.n)?[make('div',{className:'tilts',role:'group',ariaLabel:'Angle of the tip'},...ANGLES.map(a=>{const i=make('i');i.style.transform=`rotate(${-a}deg)`;return make('button',{className:'c',title:a+'°',ariaLabel:'Angle '+a+' degrees',ariaPressed:inkOf(l).nib[0]===a,onclick(){set('as',{...l.as,[l.n]:a})}},i)}))]:[])]:[]),
    row(...cs.map(([c,n])=>make('button',{className:'c',ariaLabel:n,ariaPressed:l.c===c,onclick(){set('c',c)}},make('span',{style:'background:'+c}))),any),
    row(...(tool==='pen'?[2,3.4,6,11]:[20,30,44]).map((w,i)=>make('button',{className:'w',ariaLabel:['Thin','Medium','Thick','Very thick'][i],ariaPressed:l.w===w,onclick(){set('w',w)}},make('span',{style:`width:${5+i*5}px;height:${5+i*5}px`})))))}
+
+// a little flourish, written with that pen
+function trial(l,n){const c=make('canvas',{width:176,height:72}),g=c.getContext('2d'),s={t:'pen',c:'#f0eadd',...inkOf({...l,w:edgeOf(n)?2:Math.min(l.w,3.4)},n),p:[]},e={pointerType:'pen',pressure:.5};g.scale(1.6,1.6);
+  for(let i=0;i<=60;i++){const t=i/60,x=12+84*t+8*Math.sin(t*12.6),y=22-14*Math.cos(t*12.6);s.p.push(x,y,nib(n,e,x,y,i?s:null))}stroke(g,s);return c}
 
 /* ---- writing: the pen always writes; fingers write or scroll, two fingers always move the page ---- */
 let live=null,penAt=0,quiet,hinted=false;
 const pos=(o,e)=>{const r=o.s.getBoundingClientRect(),k=W/r.width;return[(e.clientX-r.left)*k,(e.clientY-r.top)*k]};
 // how wide the line is at this point, for the nib in use
-function nib(n,e,x,y,s){const pr=e.pointerType==='pen'?Math.max(.05,e.pressure):null,p=s?.p,k=p?.length;if(!k)return n==='ball'?1:n==='fount'?.6:.35;
+function nib(n,e,x,y,s){const pr=e.pointerType==='pen'?Math.max(.05,e.pressure):null,p=s?.p,k=p?.length;if(n==='quill'){const v=pr===null?1:.5+pr;return k?p[k-1]*.7+v*.3:v*.8}if(edgeOf(n))return 1;if(!k)return n==='ball'?1:n==='fount'?.6:n==='copper'?.3:.35;
   const dx=x-p[k-3],dy=y-p[k-2],was=p[k-1];if(n==='ball')return pr===null?1:was*.6+(.75+.5*pr)*.4;
+  if(n==='copper'){const down=Math.max(0,dy/(Math.hypot(dx,dy)||1));return was*.7+(.28+down*down*(pr===null?1.9:.5+2.8*pr))*.3} // fine upwards, swelling downwards
   if(n==='fount'){const a=Math.abs(Math.sin(Math.atan2(dy,dx)+.75));return was*.72+(.3+1.25*a)*(pr===null?1:.6+.8*pr)*.28}
   const v=Math.hypot(dx,dy);return was*.75+(pr===null?Math.max(.3,2-v/16):.15+2.6*pr*pr+.3*pr)*.25}
 $('roll').addEventListener('pointerdown',e=>{
@@ -238,7 +252,7 @@ $('roll').addEventListener('pointerdown',e=>{
   if(t==='move'){live.from=[x,y];if(sel&&sel.o===o&&e.target.closest('.sel')){live.grab=e.target.closest('.grow')?'grow':'drag';live.was=o.p.ink;live.box=around(sel.ss);live.ss=sel.ss}else{pickNone();live.path=[x,y];live.g=o.h.getContext('2d');live.g.setTransform(o.h.width/W,0,0,o.h.width/W,0,0)}return}
   const l=onLayer(o.p);if(l.off){o.p.layers=layersOf(o.p).map(q=>q===l?{...q,off:false}:q);ink(o)}live.l=l.id;
   if(t==='rub'){live.was=o.p.ink;rub(x,y)}
-  else{const k=look[t];live.s={t,id:uid(),l:l.id,c:k.c,w:k.w,p:[x,y,t==='hi'?1:nib(k.n,e,x,y)]};live.n=k.n;if(t==='pen'){live.s.at=Date.now();live.s.d=[0];live.t0=e.timeStamp}const c=t==='hi'?o.h:o.b;live.g=c.getContext('2d');live.g.setTransform(c.width/W,0,0,c.width/W,0,0);if(t==='pen')seg(live.g,live.s,0)}
+  else{const k=look[t];live.s={t,id:uid(),l:l.id,c:k.c,...(t==='pen'?inkOf(k):{w:k.w}),p:[x,y,t==='hi'?1:nib(k.n,e,x,y)]};live.n=k.n;if(t==='pen'){live.s.at=Date.now();live.s.d=[0];live.t0=e.timeStamp}const c=t==='hi'?o.h:o.b;live.g=c.getContext('2d');live.g.setTransform(c.width/W,0,0,c.width/W,0,0);if(t==='pen')seg(live.g,live.s,0)}
 });
 const rub=(x,y)=>{const o=live.o,R=16,first=layersOf(o.p)[0].id,left=o.p.ink.filter(s=>{if(!s.p||(s.l??first)!==live.l)return true;const r=R+s.w/2,p=s.p;for(let i=0;i<p.length;i+=3){const a=p[i],b=p[i+1],c=p[i+3]??a,d=p[i+4]??b,l=(c-a)**2+(d-b)**2,t=l?Math.max(0,Math.min(1,((x-a)*(c-a)+(y-b)*(d-b))/l)):0;if((a+t*(c-a)-x)**2+(b+t*(d-b)-y)**2<r*r)return false}return true});if(left.length<o.p.ink.length){o.p.ink=left;ink(o)}};
 $('roll').addEventListener('pointermove',e=>{
@@ -268,7 +282,9 @@ $('roll').addEventListener('pointercancel',e=>{if(live&&e.pointerId===live.id)fi
 /* ---- the mover: loop around things or tap one, then drag it, grow it by its corner, copy it or remove it ---- */
 let sel=null;
 function pickNone(){sel?.el.remove();sel=null}
-function choosePick(o,ss){pickNone();if(!ss.length)return;const el=make('div',{className:'sel'},make('span',{className:'grow'}),make('div',{className:'act'},btn('Copy',()=>{const {o,ss}=sel,n=ss.map(s=>({...shift(s,34,34),id:uid()}));change([[o.p,{ink:[...o.p.ink,...n]}]]);choosePick(o,n)}),btn('Remove',()=>{const {o,ss}=sel;pickNone();change([[o.p,{ink:o.p.ink.filter(s=>!ss.includes(s))}]])})));sel={o,ss,el};o.s.append(el);frame()}
+function choosePick(o,ss){pickNone();if(!ss.length)return;const el=make('div',{className:'sel'},make('span',{className:'grow'}),make('div',{className:'act'},btn('Copy',()=>{const {o,ss}=sel,n=ss.map(s=>({...shift(s,34,34),id:uid()}));change([[o.p,{ink:[...o.p.ink,...n]}]]);choosePick(o,n)}),...(cur.pages.length>1?[btn('Other page',()=>otherPage(sel))]:[]),btn('Remove',()=>{const {o,ss}=sel;pickNone();change([[o.p,{ink:o.p.ink.filter(s=>!ss.includes(s))}]])})));sel={o,ss,el};o.s.append(el);frame()}
+function otherPage({o,ss}){const n=cur.pages.length;askName('Move to page','','Move',v=>{const i=+v-1,p=cur.pages[i];if(!p)return toast('There are pages 1 to '+n+'.');if(p===o.p)return;const L=onLayer(p).id,[,b,,d]=around(ss),dy=Math.min(0,Math.max(-b,p.h-d)),moved=ss.map(s=>({...shift(s,0,dy),l:L}));
+  change([[o.p,{ink:o.p.ink.filter(s=>!ss.includes(s))}],[p,{ink:[...p.ink,...moved]}]]);go(p);choosePick(els.get(p.id),moved)});Object.assign($('newname'),{placeholder:'1 to '+n,inputMode:'numeric'})}
 function frame(){const [a,b,c,d]=around(sel.ss),h=sel.o.p.h,m=8;Object.assign(sel.el.style,{left:(a-m)/10+'%',top:(b-m)/h*100+'%',width:(c-a+2*m)/10+'%',height:(d-b+2*m)/h*100+'%'});sel.el.classList.toggle('low',b<90);sel.el.classList.toggle('far',a>700)}
 let tick=0;
 function moving(e){const l=live,[x,y]=pos(l.o,e);
@@ -281,8 +297,6 @@ function dropped(l,keep){const o=l.o,p=o.p;
     const inside=(x,y)=>{let r=false;for(let i=0,j=xs.length-1;i<xs.length;j=i++)if(ys[i]>y!==ys[j]>y&&x<(xs[j]-xs[i])*(y-ys[i])/(ys[j]-ys[i])+xs[i])r=!r;return r};
     return choosePick(o,all.filter(s=>{const b=bounds(s);if(!s.p)return inside((b[0]+b[2])/2,(b[1]+b[3])/2);let k=0,n=0;for(let i=0;i<s.p.length;i+=3){n++;if(inside(s.p[i],s.p[i+1]))k++}return k>n/2}))}
   const next=p.ink,ss=sel?.ss;p.ink=l.was;if(!keep){if(sel){sel.ss=l.ss;frame()}return ink(o)}if(!l.moved)return;
-  const to=l.grab==='drag'&&document.elementsFromPoint(l.end.clientX,l.end.clientY).find(q=>q.classList?.contains('sheet')),t=to&&els.get(to.dataset.id);
-  if(t&&t!==o){const r=o.s.getBoundingClientRect(),q=t.s.getBoundingClientRect(),dy=(r.top-q.top)*W/r.width,L=onLayer(t.p).id,moved=ss.map(s=>({...shift(s,0,dy),l:L}));change([[p,{ink:l.was.filter(s=>!l.ss.includes(s))}],[t.p,{ink:[...t.p.ink,...moved]}]]);return choosePick(t,moved)}
   change([[p,{ink:next}]])}
 
 /* pictures on the page */
@@ -295,35 +309,48 @@ $('image').onchange=e=>{const f=e.target.files[0];e.target.value='';if(f)addPic(
 let pinch=null;const mid=t=>[(t[0].clientX+t[1].clientX)/2,(t[0].clientY+t[1].clientY)/2],far=t=>Math.hypot(t[0].clientX-t[1].clientX,t[0].clientY-t[1].clientY);
 $('view').addEventListener('touchstart',e=>{
   if(live&&live.kind!=='touch'||Date.now()-penAt<600||live?.grab&&e.touches.length===1){if(e.cancelable&&tool!=='hand'&&tool!=='type'&&!e.target.closest('.act'))e.preventDefault();return}
-  if(e.touches.length===2){if(live?.kind==='touch')finish(false);if(e.cancelable)e.preventDefault();const [x,y]=mid(e.touches),r=$('roll').getBoundingClientRect();pinch={d:far(e.touches),z:zoom,fx:(x-r.left)/r.width,fy:(y-r.top)/r.height}}
+  if(e.touches.length===2){if(live?.kind==='touch')finish(false);if(e.cancelable)e.preventDefault();const [x,y]=mid(e.touches),r=els.get(nowId).s.getBoundingClientRect();pinch={x,y,x0:x,y0:y,d:far(e.touches),z:zoom,fx:(x-r.left)/r.width,fy:(y-r.top)/r.height}}
 },{passive:false});
-$('view').addEventListener('touchmove',e=>{if(!pinch||e.touches.length!==2)return;if(e.cancelable)e.preventDefault();const [x,y]=mid(e.touches);let z=pinch.z*far(e.touches)/pinch.d;if(Math.abs(z/pinch.z-1)<.06)z=pinch.z;zoomAt(z,pinch.fx,pinch.fy,x,y)},{passive:false});
-$('view').addEventListener('touchend',e=>{if(pinch&&e.touches.length<2){pinch=null;if(Math.abs(zoom-1)<.08)zoomAt(1,.5,($('view').scrollTop+innerHeight/2)/$('roll').scrollHeight,innerWidth/2,innerHeight/2);redraw()}});
-function zoomAt(z,fx,fy,x,y){zoom=Math.max(.5,Math.min(5,z));size();const r=$('roll').getBoundingClientRect();$('view').scrollLeft+=r.left+fx*r.width-x;$('view').scrollTop+=r.top+fy*r.height-y}
-let wz;$('view').addEventListener('wheel',e=>{if(!e.ctrlKey)return;e.preventDefault();const r=$('roll').getBoundingClientRect();zoomAt(zoom*Math.exp(-e.deltaY*.003),(e.clientX-r.left)/r.width,(e.clientY-r.top)/r.height,e.clientX,e.clientY);clearTimeout(wz);wz=setTimeout(redraw,150)},{passive:false});
+$('view').addEventListener('touchmove',e=>{if(!pinch||e.touches.length!==2)return;if(e.cancelable)e.preventDefault();const [x,y]=mid(e.touches);let z=pinch.z*far(e.touches)/pinch.d;if(Math.abs(z/pinch.z-1)<.06)z=pinch.z;pinch.x=x;pinch.y=y;zoomAt(z,pinch.fx,pinch.fy,x,y)},{passive:false});
+$('view').addEventListener('touchend',e=>{if(pinch&&e.touches.length<2){const q=pinch,dx=q.x-q.x0;pinch=null;if(zoom<1.08)zoomAt(1,.5,.5,innerWidth/2,innerHeight/2);redraw();
+  if(q.z===1&&zoom===1&&Math.abs(dx)>70&&Math.abs(dx)>1.3*Math.abs(q.y-q.y0))turnPage(dx<0?1:-1,true)}}); // two fingers turn the page as well, for when one finger writes
+function zoomAt(z,fx,fy,x,y){zoom=Math.max(1,Math.min(6,z));size();const v=$('view'),r=els.get(nowId).s.getBoundingClientRect();v.scrollLeft+=r.left+fx*r.width-x;v.scrollTop+=r.top+fy*r.height-y}
+let wz;$('view').addEventListener('wheel',e=>{if(!e.ctrlKey)return wheelTurn(e);e.preventDefault();const r=els.get(nowId).s.getBoundingClientRect();zoomAt(zoom*Math.exp(-e.deltaY*.003),(e.clientX-r.left)/r.width,(e.clientY-r.top)/r.height,e.clientX,e.clientY);clearTimeout(wz);wz=setTimeout(redraw,150)},{passive:false});
+
+// the mouse wheel moves a page that's zoomed in; where it can't go on, it turns the page
+let wheelAt=0;
+function wheelTurn(e){const v=$('view'),d=Math.abs(e.deltaX)>Math.abs(e.deltaY)?e.deltaX:e.deltaY,t=Date.now(),more=d>0?v.scrollTop<v.scrollHeight-v.clientHeight-1:v.scrollTop>1;if(more){wheelAt=t;return}
+  if(t-wheelAt<350)return;if(live||editing||Math.abs(d)<8)return;wheelAt=t;turnPage(d>0?1:-1)}
 
 /* ---- a finger swipes sideways to turn the page. Zoomed in, it moves the page first and turns at its edge ---- */
 let swipe=null,turning=false;
 const still=matchMedia('(prefers-reduced-motion:reduce)');
+const GAP=24;
+// what a swipe past the last or the first page adds: paper like that page, or the template's next page
+const empty=p=>!p.ink.length&&!p.tabs?.length&&(p.k in PAPERS||!!p.from);
+async function another(dir){const q=cur.pages[now],t=q.from&&(await all()).find(d=>d.id===q.from&&d.template);if(t){const j=t.pages.findIndex(x=>x.n===q.n&&x.k===q.k&&x.pic===q.pic),n=t.pages.length;if(j>=0)return fromTemplate(cur,t,[t.pages[(j+dir+n)%n]])[0]}
+  const k=q.k in PAPERS?q.k:pref.get('paper','ruled');return{...fresh(k in PAPERS?k:'ruled'),h:q.k==='pic'?H:q.h}}
 // puts the next page beside this one, exactly where it will come to rest
 function beside(w,dir){
-  if(w.dir===dir)return;unbeside(w);w.dir=dir;const p=cur.pages[now+dir],o=p&&els.get(p.id);if(!o)return;const v=$('view'),top=Math.max(0,Math.min(o.s.offsetTop-64,v.scrollHeight-v.clientHeight));
-  w.o=o;w.p=p;w.top=top;o.s.style.zIndex=1;o.s.style.transform=`translate(${dir*v.clientWidth+v.scrollLeft}px,${v.scrollTop-top}px)`}
-const unbeside=w=>{if(w.o)w.o.s.style.transform=w.o.s.style.zIndex='';w.o=w.p=null;w.dir=0};
+  if(w.dir===dir)return;unbeside(w);w.dir=dir;const p=cur.pages[now+dir],v=$('view');let s;
+  if(p){w.p=p;s=els.get(p.id).s}else{if(!w.touch||empty(cur.pages[now]))return;const q=cur.pages[now];w.add=true;s=els.get(q.id).s.cloneNode();s.classList.remove('on');s.classList.add('new');s.append(make('span',{textContent:'New page'}));$('roll').append(s)}
+  w.s=s;s.classList.add('by');s.style.transform=`translate(${dir*(v.clientWidth+GAP)+v.scrollLeft}px,${v.scrollTop}px)`}
+const unbeside=w=>{if(w.s){w.s.style.transform='';w.s.classList.remove('by');if(w.add)w.s.remove()}w.s=w.p=null;w.add=false;w.dir=0};
 const slide=(x,ms)=>{const r=$('roll');r.style.transition=ms?`transform ${ms}ms cubic-bezier(.2,.7,.3,1)`:'';r.style.transform=x?`translateX(${x}px)`:''};
 function endSwipe(w,turn){
-  swipe=null;if(!w.on)return;const v=$('view'),yes=turn&&w.p,ms=still.matches?0:yes?230:180;turning=true;slide(yes?-w.dir*v.clientWidth:0,ms||1);
-  const done=()=>{if(!turning)return;turning=false;slide(0,0);const p=yes&&w.p;unbeside(w);v.classList.remove('turning');if(p&&cur){v.scrollLeft=0;go(p)}};setTimeout(done,ms+20)}
-function turnPage(dir){if(swipe||turning||!cur||!cur.pages[now+dir])return;pickNone();const w={on:true,dir:0};$('view').classList.add('turning');beside(w,dir);slide(0,0);$('roll').offsetWidth;endSwipe(w,true)}
+  swipe=null;if(!w.on)return;const v=$('view'),yes=turn&&(w.p||w.add),ms=still.matches?0:yes?230:180;turning=true;slide(yes?-w.dir*(v.clientWidth+GAP):0,ms||1);if(turn&&w.touch&&!yes)toast('This new page is still empty.');
+  const d=cur,done=async()=>{const p=yes&&w.p,add=yes&&w.add,dir=w.dir;let q;try{q=add&&cur===d&&await another(dir)}catch(e){console.warn(e)}
+    turning=false;slide(0,0);unbeside(w);v.classList.remove('turning');if(cur!==d)return;if(p&&d.pages.includes(p))go(p);else if(q){const i=dir>0?d.pages.length:0;setPages([...d.pages.slice(0,i),q,...d.pages.slice(i)]);go(q)}};setTimeout(done,ms+20)}
+function turnPage(dir,touch){if(swipe||turning||!cur||!cur.pages[now+dir]&&!touch)return;pickNone();const w={on:true,dir:0,touch};$('view').classList.add('turning');beside(w,dir);slide(0,0);$('roll').offsetWidth;endSwipe(w,true)}
 $('view').addEventListener('touchstart',e=>{
   if(swipe){if(e.touches.length>1)endSwipe(swipe,false);return}const t=e.touches[0],v=$('view');
   if(turning||e.touches.length>1||live||pinch||Date.now()-penAt<600||e.target.closest('.act,.sel,.words'))return;
-  swipe={x:t.clientX,y:t.clientY,t:Date.now(),dx:0,dir:0,left:v.scrollLeft<=1,right:v.scrollLeft>=v.scrollWidth-v.clientWidth-1}},{passive:true});
+  swipe={touch:true,x:t.clientX,y:t.clientY,t:Date.now(),dx:0,dir:0,left:v.scrollLeft<=1,right:v.scrollLeft>=v.scrollWidth-v.clientWidth-1}},{passive:true});
 $('view').addEventListener('touchmove',e=>{const w=swipe;if(!w)return;const t=e.touches[0],dx=t.clientX-w.x,dy=t.clientY-w.y;
   if(live||e.touches.length>1||Date.now()-penAt<600)return endSwipe(w,false); // the pen came down: this was a hand
   if(!w.on){if(Math.abs(dx)<6&&Math.abs(dy)<6)return;if(!e.cancelable||Math.abs(dx)<Math.abs(dy)*1.3||!(dx<0?w.right:w.left)){swipe=null;return}w.on=true;w.off=dx;pickNone();$('view').classList.add('turning')}
-  e.preventDefault();w.dx=dx-w.off;beside(w,w.dx<0?1:-1);slide(w.p?w.dx:w.dx*.25,0)},{passive:false});
-$('view').addEventListener('touchend',()=>{const w=swipe;if(!w)return;const far=Math.abs(w.dx)>Math.min(160,$('view').clientWidth*.22),flick=w.on&&Math.abs(w.dx+w.off)>40&&Date.now()-w.t<350;endSwipe(w,far||flick)});
+  e.preventDefault();w.dx=dx-w.off;beside(w,w.dx<0?1:-1);slide(w.s?w.dx:w.dx*.25,0)},{passive:false});
+$('view').addEventListener('touchend',()=>{const w=swipe;if(!w)return;const far=Math.abs(w.dx)>Math.min(160,$('view').clientWidth*.22),flick=w.on&&Math.abs(w.dx+w.off)>40&&Date.now()-w.t<350;endSwipe(w,far||flick&&!w.add)});
 $('view').addEventListener('touchcancel',()=>swipe&&endSwipe(swipe,false));
 
 /* ---- typed words ---- */
@@ -369,13 +396,14 @@ async function textPanel(again){
   for(const e of $('pages').querySelectorAll('textarea')){e.style.height='auto';e.style.height=e.scrollHeight+2+'px'}}
 
 /* ---- the seal, settings, pages ---- */
-$('moon').onclick=()=>{const b=B.classList.toggle('bare');B.classList.remove('inking');$('moon').ariaPressed=b;$('moon').ariaLabel=b?'Show the tools':'Hide the tools'};
+$('moon').onclick=()=>{const b=B.classList.toggle('bare');B.classList.remove('inking');refit();$('moon').ariaPressed=b;$('moon').ariaLabel=b?'Show the tools':'Hide the tools'};
 $('more').onclick=()=>{const on=$('menu').hidden;$('pages').hidden=true;$('menu').hidden=!on;$('more').ariaExpanded=on;if(on)menu()};
 function menu(){const row=(n,v,f)=>make('button',{onclick(){f();if(!$('menu').hidden)menu()}},n,make('em',{textContent:v}));
   $('menu').replaceChildren(row('Dark pages',night?'On':'Off',()=>{night=!night;pref.set('night',night);B.classList.toggle('night',night)}),row('Write with',finger?'Pen or finger':'Pen only',()=>{finger=!finger;pref.set('fingers',finger);setTool(tool)}),...(cur.pages[now].k in PAPERS?[row('Paper',PAPERS[cur.pages[now].k],paperPick)]:[]),
    row('Layers',layersOf(cur.pages[now]).length>1?layersOf(cur.pages[now]).length+' on this page':'',()=>{$('menu').hidden=true;layersPanel()}),
    row('Handwriting as text','',()=>{$('menu').hidden=true;textPanel()}),
-   row('Page size',Math.round(zoom*100)+'%',()=>{const z=[1,1.5,2].find(q=>q>zoom+.01)??1;const f=($('view').scrollTop+innerHeight/2)/$('roll').scrollHeight;zoomAt(z,.5,f,innerWidth/2,innerHeight/2);redraw()}),
+   row('Page size',zoom===1?'Whole page':Math.round(zoom*100)+'%',()=>{zoomAt([1,1.5,2,3].find(q=>q>zoom+.01)??1,.5,.5,innerWidth/2,innerHeight/2);redraw()}),
+   row('Add a page after this one','',()=>{$('menu').hidden=true;addPage(now+1)}),
    row('Time warp','',()=>{$('menu').hidden=true;warpMenu(cur)}),
    row('Full screen','',()=>{$('menu').hidden=true;if(Droid)Droid.full(full=!full);else(document.fullscreenElement?document.exitFullscreen():document.documentElement.requestFullscreen()).catch(()=>{})}),
    ...outs(cur).map(([t,f])=>row(t,'',()=>{$('menu').hidden=true;f()})))}
@@ -389,7 +417,7 @@ const peek=new IntersectionObserver(es=>{for(const e of es)if(e.isIntersecting){
 function pagesPanel(){side='pages';peek.disconnect();const ps=cur.pages;$('pages').replaceChildren(make('header',{},make('span',{textContent:'Pages'}),make('button',{textContent:'Done',onclick(){$('pages').hidden=true}})),make('ol',{},...ps.map((p,i)=>{const c=make('canvas',{width:112,height:Math.round(112*p.h/W)});c.page=p;peek.observe(c);
   const d=make('div',{},make('p',{textContent:'Page '+(i+1)}),...(p.tabs||[]).map(t=>{const e=make('span',{className:'chip',textContent:t.name});e.style.background=t.c;return e}),make('button',{textContent:'Add one after',onclick(){addPage(i+1)}}));if(ps.length>1)d.append(make('button',{textContent:'Remove',onclick(){setPages(cur.pages.filter(q=>q!==p));toast('Page removed.','Undo',doUndo)}}));
   return make('li',{className:i===now?'now':''},make('button',{className:'go',ariaLabel:'Go to page '+(i+1),onclick(){go(p);if(innerWidth<900)$('pages').hidden=true}},c),d)})))}
-addEventListener('keydown',e=>{if(e.key==='Escape'){if($('ask').hidden&&shelfLib.back())return;$('ask').hidden=$('menu').hidden=$('pages').hidden=true;opts(false)}if(!cur||e.target.closest?.('input,textarea,.words'))return;const k=e.key.toLowerCase();if((k==='arrowright'||k==='arrowleft')&&!e.ctrlKey&&!e.altKey&&!e.metaKey&&$('ask').hidden){e.preventDefault();return turnPage(k==='arrowright'?1:-1)}if((e.ctrlKey||e.metaKey)&&k==='z'){e.preventDefault();e.shiftKey?doRedo():doUndo()}else if((e.ctrlKey||e.metaKey)&&k==='y'){e.preventDefault();doRedo()}});
+addEventListener('keydown',e=>{if(e.key==='Escape'){if($('ask').hidden&&shelfLib.back())return;$('ask').hidden=$('menu').hidden=$('pages').hidden=true;opts(false)}if(!cur||e.target.closest?.('input,textarea,.words'))return;const k=e.key.toLowerCase();if(['arrowright','arrowleft','pagedown','pageup'].includes(k)&&!e.ctrlKey&&!e.altKey&&!e.metaKey&&$('ask').hidden){e.preventDefault();return turnPage(k==='arrowright'||k==='pagedown'?1:-1)}if((e.ctrlKey||e.metaKey)&&k==='z'){e.preventDefault();e.shiftKey?doRedo():doUndo()}else if((e.ctrlKey||e.metaKey)&&k==='y'){e.preventDefault();doRedo()}});
 
 /* ---- syncing with a home server: every device keeps everything, and the changes are joined ---- */
 // On the server a notebook is tempest/<id>/book (its name, folder and list of pages), page/<page> (the ink of
@@ -461,7 +489,7 @@ function show(d,inks,theirs){
   if(d.gone){toast('“'+d.name+'” was removed on another device.');leave();return}
   if(sel&&inks[sel.o.p.id])pickNone();undo=[];redo=[];btns(); // steps back would undo the other device's writing too
   if(document.activeElement!==$('name'))$('name').value=d.name;
-  const laid=[...els.keys()];if(laid.join()!==d.pages.map(p=>p.id).join()||d.pages.some(p=>els.get(p.id)?.p!==p)){const p=els.get(laid[now])?.s,y=$('view').scrollTop-(p?.offsetTop||0),id=laid[now];lay();const q=els.get(id);if(q)$('view').scrollTop=q.s.offsetTop+y;place()}
+  const laid=[...els.keys()];if(laid.join()!==d.pages.map(p=>p.id).join()||d.pages.some(p=>els.get(p.id)?.p!==p)){lay()}
   else for(const p of d.pages){const o=els.get(p.id);if(o.k!==p.k){o.k=p.k;if(o.near){o.drawn=0;render(o)}}else if(inks[p.id]||theirs)ink(o)}
   tabs();panel()}
 async function leave(){pickNone();clearTimeout(saveT);saveT=0;clearTimeout(idle);await shelf()}

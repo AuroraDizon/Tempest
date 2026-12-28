@@ -22,7 +22,7 @@ await until('notebook arrives on the PC',()=>A.book('odd'));await until('with it
 await until('PC makes its own PDF copy',()=>fs.existsSync(A.d+'/docs/odd.pdf'));
 // both have it open; what one writes shows on the other
 await until('on its shelf',()=>A.p.isVisible('#books .go'));await A.p.click('#books .go');await T.p.click('#books .go');await T.p.click('#t-pen');await A.p.click('#t-pen');
-const dark=D=>D.p.$eval('.sheet canvas',c=>{const d=c.getContext('2d').getImageData(0,0,c.width,c.height).data;let k=0;for(let i=0;i<d.length;i+=4)if(d[i]<90)k++;return k});const k0=await dark(A),t0=Date.now();await line(T.p,300,600);await until('a stroke shows on the open PC',async()=>await dark(A)>k0+50);console.log('     after',Date.now()-t0,'ms');
+const dark=D=>D.p.$eval('.sheet.on canvas',c=>{const d=c.getContext('2d').getImageData(0,0,c.width,c.height).data;let k=0;for(let i=0;i<d.length;i+=4)if(d[i]<90)k++;return k});const k0=await dark(A),t0=Date.now();await line(T.p,300,600);await until('a stroke shows on the open PC',async()=>await dark(A)>k0+50);console.log('     after',Date.now()-t0,'ms');
 await Promise.all([line(T.p,100,700,3),line(A.p,500,700,3)]);await until('both writing at once: nothing lost',()=>T.ink('odd')[0].length===9&&same(T,A,'odd'));
 await until('settled',async()=>(await T.p.textContent('#sync'))==='Synced'&&(await A.p.textContent('#sync'))==='Synced');{const f=fs.readFileSync(root+'/server/spaces/'+fs.readdirSync(root+'/server/spaces')[0]+'/changes.jsonl')+'';await new Promise(r=>setTimeout(r,2500));is('and quiet',fs.readFileSync(root+'/server/spaces/'+fs.readdirSync(root+'/server/spaces')[0]+'/changes.jsonl')+''===f,true)}
 // a stroke of the other one doesn't disturb the one being drawn
