@@ -15,7 +15,7 @@ import (
 	"tempest/synchome"
 )
 
-const appVersion = "1.6.0"
+const appVersion = "1.7.0"
 
 const firstPort = 47921
 
@@ -58,9 +58,14 @@ func main() {
 		}
 	}
 
+	port, token, resumed := synchome.Resumed() // an update: the older one's window is still open
+	if resumed {
+		files = nil // it has them already
+	}
+
 	// already running? Hand it the files and bring it forward, or give it a window again.
 	sesFile := filepath.Join(*dir, "session.json")
-	if b, err := os.ReadFile(sesFile); err == nil {
+	if b, err := os.ReadFile(sesFile); err == nil && !resumed {
 		var s session
 		if json.Unmarshal(b, &s) == nil && s.Port > 0 {
 			if v, ok := s.ping(files); ok {
@@ -76,9 +81,14 @@ func main() {
 
 	a := newApp(*dir, *copies)
 	a.addIncoming(files)
+	a.updates = synchome.NewFresh("tempest", appVersion, *dir)
 	var ln net.Listener
 	var err error
-	for p := firstPort; p < firstPort+20; p++ {
+	if resumed {
+		a.port, a.token = port, token
+		ln, err = again(port)
+	}
+	for p := firstPort; p < firstPort+20 && !resumed; p++ {
 		if ln, err = net.Listen("tcp", fmt.Sprintf("127.0.0.1:%d", p)); err == nil {
 			a.port = p
 			break
@@ -89,23 +99,56 @@ func main() {
 	}
 	b, _ := json.Marshal(session{a.port, a.token})
 	os.WriteFile(sesFile, b, 0o600)
-	go http.Serve(ln, a)
+	srv := &http.Server{Handler: a}
+	go srv.Serve(ln)
+	a.updates.Restart = func() error {
+		srv.Close()
+		err := synchome.HandOver(a.port, a.token, func() bool { _, ok := (session{a.port, a.token}).ping(nil); return ok })
+		if err == nil {
+			os.Exit(0)
+		}
+		ln, e := again(a.port) // the new one didn't start: carry on
+		if e != nil {
+			stopWith("Tempest couldn't go on after an update. Open it again.")
+		}
+		srv = &http.Server{Handler: a}
+		go srv.Serve(ln)
+		os.WriteFile(sesFile, b, 0o600)
+		a.mu.Lock()
+		a.seen = time.Now().Add(time.Minute)
+		a.mu.Unlock()
+		return err
+	}
 	go a.home.Refresh()
 	url := a.ticket()
 	if *noWindow {
 		fmt.Println(url)
 		select {}
 	}
-	if err := openWindow(url, profile); err != nil {
+	if resumed {
+		// its window finds this one by itself
+	} else if err := openWindow(url, profile); err != nil {
 		os.Remove(sesFile)
 		stopWith("Tempest couldn't open its window. It needs Microsoft Edge (part of Windows) or Google Chrome.")
 	}
 	nameWindows()
 	// when the last window has been closed for a little while, stop
-	for !a.idle(6 * time.Second) {
+	for a.updates.Busy() || !a.idle(6*time.Second) {
 		time.Sleep(time.Second)
 	}
 	os.Remove(sesFile)
+	a.updates.Settle()
+}
+
+// again takes a port that was just given up.
+func again(port int) (ln net.Listener, err error) {
+	for range 60 {
+		if ln, err = net.Listen("tcp", fmt.Sprintf("127.0.0.1:%d", port)); err == nil {
+			return
+		}
+		time.Sleep(250 * time.Millisecond)
+	}
+	return
 }
 
 func stopWith(msg string) {

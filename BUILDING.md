@@ -4,7 +4,7 @@ The pages in `web/` are shared by both apps. The Go files here are the Windows a
 
 **Windows** (needs Go and Python 3):
 
-    python3 tools/winres.py tempest.ico 1.6.0
+    python3 tools/winres.py tempest.ico 1.7.0
     GOOS=windows GOARCH=amd64 go build -trimpath -ldflags "-H windowsgui" -o Tempest.exe .
 
 **Android** (Windows or Linux; needs Python 3, a JDK, and build tools 35 and platform android-35 from the Android SDK):
@@ -26,6 +26,10 @@ The pages in `web/` are shared by both apps. The Go files here are the Windows a
 `sync.js`, `words.js` and `library.js` in `web/` are copies of the ones in [Solless Sync](https://github.com/AuroraDizon/SollessSync)'s `js/`.
 
 `synchome/` (the server behind "Use this PC to sync my devices") is a copy too. Change these in Solless Sync first, then copy them here.
+
+## Updates
+
+The app asks the home server it syncs with for a newer version, fetches and checks it, and offers it (`synchome/fresh.go`, `Fresh.java`, `update.js`; all but `Fresh.java` are copies from Solless Sync). Bring a new version to the server with Solless Sync's `tools/publish`.
 
 ## Tests
 

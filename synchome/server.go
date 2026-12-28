@@ -232,6 +232,10 @@ func (s *Server) ServeHTTP(w http.ResponseWriter, r *http.Request) {
 		return
 	}
 	parts := strings.Split(strings.TrimPrefix(r.URL.Path, "/"), "/")
+	if len(parts) >= 2 && parts[0] == "v1" && parts[1] == "apps" {
+		s.serveApps(w, r, parts[2:])
+		return
+	}
 	if len(parts) < 3 || parts[0] != "v1" || !goodName.MatchString(parts[1]) {
 		no(w, 404, "Nothing here.")
 		return

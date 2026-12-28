@@ -10,7 +10,7 @@ const I={back:'<path d="M15 5l-7 7 7 7"/>',more:'<circle cx="5" cy="12" r="1"/><
 const svg=n=>`<svg viewBox="0 0 24 24" aria-hidden="true">${I[n]}</svg>`;
 const make=(t,o={},...k)=>{const e=Object.assign(document.createElement(t),o);e.append(...k);return e};
 
-const VERSION='1.6.0',extra={}/*more kinds of page*/;
+const VERSION='1.7.0',extra={}/*more kinds of page*/;
 let toastT;window.toast=function toast(t,act,fn){$('toast').replaceChildren(make('span',{textContent:t}));if(act)$('toast').append(make('button',{textContent:act,onclick(){$('toast').hidden=true;fn()}}));$('toast').hidden=false;clearTimeout(toastT);toastT=setTimeout(()=>$('toast').hidden=true,act?7000:4000)};
 const toast=window.toast;
 
@@ -166,7 +166,7 @@ async function openDoc(d){
   try{await whole(d)}catch(e){console.warn(e);return toast('That notebook couldn’t be read.')}
   const uses=new Set([d.id,...d.pages.map(p=>p.src)]);for(const k of [...pdfs.keys()])if(!uses.has(k)&&!sweeping)clearPdf(k); // a copy being made may still be reading one
   cur=d;d.used=Date.now();undo=[];redo=[];zoom=1;els=new Map();$('shelf').hidden=true;$('desk').hidden=false;$('menu').hidden=$('pages').hidden=true;B.classList.remove('bare');$('name').value=d.name;pref.set('open',d.id);
-  nowId=d.pages[Math.max(0,Math.min(d.pages.length-1,Math.floor(d.at*d.pages.length)))].id;lay();setTool('hand');tabs();put(d);poke();warp.snap(d).catch(()=>{});return true;
+  nowId=d.pages[Math.max(0,Math.min(d.pages.length-1,Math.floor(d.at*d.pages.length)))].id;lay();setTool(Droid||pref.get('sawpen',false)?'pen':'hand');tabs();put(d);poke();warp.snap(d).catch(()=>{});return true;
 }
 function lay(){ // pages that are still the same keep their pictures
   pickNone();const old=els;els=new Map();$('roll').replaceChildren(...cur.pages.map(p=>{let o=old.get(p.id);if(o?.p!==p||o.k!==p.k){const s=make('div',{className:'sheet'});s.dataset.id=p.id;o={p,s,k:p.k,u:make('canvas'),b:make('canvas'),h:make('canvas',{className:'hi'})};s.append(o.b,o.h)}else ink(o);els.set(p.id,o);return o.s}));
@@ -229,7 +229,7 @@ function trial(l,n){const c=make('canvas',{width:176,height:72}),g=c.getContext(
   for(let i=0;i<=60;i++){const t=i/60,x=12+84*t+8*Math.sin(t*12.6),y=22-14*Math.cos(t*12.6);s.p.push(x,y,nib(n,e,x,y,i?s:null))}stroke(g,s);return c}
 
 /* ---- writing: the pen always writes; fingers write or scroll, two fingers always move the page ---- */
-let live=null,penAt=0,quiet,hinted=false;
+let live=null,penAt=0,quiet;
 const pos=(o,e)=>{const r=o.s.getBoundingClientRect(),k=W/r.width;return[(e.clientX-r.left)*k,(e.clientY-r.top)*k]};
 // how wide the line is at this point, for the nib in use
 function nib(n,e,x,y,s){const pr=e.pointerType==='pen'?Math.max(.05,e.pressure):null,p=s?.p,k=p?.length;if(n==='quill'){const v=pr===null?1:.5+pr;return k?p[k-1]*.7+v*.3:v*.8}if(edgeOf(n))return 1;if(!k)return n==='ball'?1:n==='fount'?.6:n==='copper'?.3:.35;
@@ -240,12 +240,12 @@ function nib(n,e,x,y,s){const pr=e.pointerType==='pen'?Math.max(.05,e.pressure):
 $('roll').addEventListener('pointerdown',e=>{
   const s=e.target.closest('.sheet');if(!s||e.button>0&&e.button!==5&&!(e.pointerType==='pen'&&e.button===2))return;const o=els.get(s.dataset.id);
   if(!$('opts').hidden)opts(false);$('menu').hidden=true;
-  if(e.pointerType==='pen'){penAt=Date.now();if(tool==='hand'&&!pref.get('sawpen',false)){pref.set('sawpen',true);setTool('pen')}}
+  if(e.pointerType==='pen'){penAt=Date.now();if(!pref.get('sawpen',false))pref.set('sawpen',true);if(tool==='hand')setTool('pen')}
   let t=tool;if(e.pointerType==='pen'&&(e.button===5||e.button===2||e.buttons&34))t='rub';
   if(e.target.closest('.act'))return;
   if(t==='type'){if(!e.target.closest('.words'))o.tap=[e.clientX,e.clientY];return}
   if(t==='hand'||live)return;
-  if(e.pointerType==='touch'&&(!finger||Date.now()-penAt<600)){if(!finger&&!penAt&&!hinted){hinted=true;toast('Only the pen writes. To write with a finger too, look under the three dots.')}return}
+  if(e.pointerType==='touch'&&(!finger||Date.now()-penAt<600)){if(!finger&&!penAt&&!pref.get('hinted',false)){pref.set('hinted',true);toast('Only the pen writes. To write with a finger too, look under the three dots.')}return}
   if(e.pointerType==='mouse')e.preventDefault();document.activeElement?.blur?.();
   try{s.setPointerCapture(e.pointerId)}catch{}
   const [x,y]=pos(o,e);live={o,id:e.pointerId,t,kind:e.pointerType};clearTimeout(quiet);
@@ -422,6 +422,7 @@ addEventListener('keydown',e=>{if(e.key==='Escape'){if($('ask').hidden&&shelfLib
 /* ---- syncing with a home server: every device keeps everything, and the changes are joined ---- */
 // On the server a notebook is tempest/<id>/book (its name, folder and list of pages), page/<page> (the ink of
 // each) and the PDFs and pictures as they are. base/ on this device remembers what the two last agreed on.
+const updates=Updates({version:VERSION,toast,changed(){$('newer').hidden=!updates.ready;$('newer').textContent='Update to Tempest '+updates.ready},async save(){document.activeElement?.blur?.();pickNone();clearTimeout(saveT);saveT=0;if(cur&&!await put(cur))throw Error('full');pref.now()}});$('newer').onclick=()=>updates.now();
 const Sy={s:null,state:'',at:0,seen:new Map(),line:Promise.resolve()};
 const LOCAL=['at','used','cover','copied','pushed','changed_'],enc=v=>new TextEncoder().encode(JSON.stringify(v)),dec=b=>JSON.parse(new TextDecoder().decode(b));
 const haves=d=>[...(d.file?['files/original.pdf']:[]),...Object.keys(d.files||{}).map(k=>`files/${k}.pdf`),...Object.entries(d.pics||{}).map(([k,v])=>`pics/${k}.${v instanceof Kept?v.path.split('.').pop():ext(v)}`)].sort();
@@ -513,7 +514,7 @@ async function listen(){
         if(r.restarted)pref.set('sync',{...pref.get('sync'),era:uid(),since:0});
         shelfLib.lib.news(r.items);const by=new Map(Object.entries(pref.get('again',{}))),again={};for(const i of r.items){const m=/^tempest\/([A-Za-z0-9-]{1,40})\/(.+)$/.exec(i.path);if(m)by.set(m[1],{...by.get(m[1]),[m[2]]:{rev:i.rev,gone:i.gone}})}
         for(const [id,items] of by){const news=[];for(const [k,i] of Object.entries(items))if(k==='book'||k.startsWith('page/'))news.push((await baseOf(id,k==='book'?k:k.slice(5))).rev!==i.rev);if(news.some(Boolean)){say('now');try{await meet(id,items)}catch(e){if(e.why)throw e;console.warn('sync: one notebook waits:',e.message);again[id]=items}}}
-        await sendAll();pref.set('sync',{...pref.get('sync'),since:r.since});pref.set('again',again);pref.now();say('on');Sy.at=Date.now()});if(!was){was=true;shelfLib.lib.online()}rest=3000}
+        await sendAll();pref.set('sync',{...pref.get('sync'),since:r.since});pref.set('again',again);pref.now();say('on');Sy.at=Date.now()});updates.look(s.address);if(!was){was=true;shelfLib.lib.online()}rest=3000}
     catch(e){if(!on())return;was=false;trouble(e);if(e.why==='words')return;
       // it may have a new address, or this device is home again
       if(e.why==='offline'){const c=pref.get('sync',{});if(await s.seek([c.address],find).catch(()=>false)){if(!on())return;pref.set('sync',{...pref.get('sync'),last:s.address});rest=3000;continue}if(!on())return}

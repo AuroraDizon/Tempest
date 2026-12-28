@@ -29,11 +29,12 @@ import (
 var webFS embed.FS
 
 type App struct {
-	shelf  Shelf
-	home   *synchome.Home // the switch "Use this PC to sync my devices"
-	reader Reader
-	port   int
-	token  string
+	shelf   Shelf
+	updates *synchome.Fresh // updates from the home server
+	home    *synchome.Home  // the switch "Use this PC to sync my devices"
+	reader  Reader
+	port    int
+	token   string
 
 	mu      sync.Mutex
 	tickets map[string]time.Time
@@ -170,6 +171,8 @@ func (a *App) files_(w http.ResponseWriter, r *http.Request, p string) {
 	switch {
 	case p == "/_net":
 		a.net(w, r)
+	case p == "/_update":
+		a.updates.ServeHTTP(w, r)
 	case p == "/_home" || p == "/_find":
 		a.home.ServeHTTP(w, r)
 	case p == "/_read" || p == "/_read/get":
