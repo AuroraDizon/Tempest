@@ -10,7 +10,7 @@ const I={back:'<path d="M15 5l-7 7 7 7"/>',more:'<circle cx="5" cy="12" r="1"/><
 const svg=n=>`<svg viewBox="0 0 24 24" aria-hidden="true">${I[n]}</svg>`;
 const make=(t,o={},...k)=>{const e=Object.assign(document.createElement(t),o);e.append(...k);return e};
 
-const VERSION='1.7.1',extra={}/*more kinds of page*/;
+const VERSION='1.7.2',extra={}/*more kinds of page*/;
 let toastT;window.toast=function toast(t,act,fn){$('toast').replaceChildren(make('span',{textContent:t}));if(act)$('toast').append(make('button',{textContent:act,onclick(){$('toast').hidden=true;fn()}}));$('toast').hidden=false;clearTimeout(toastT);toastT=setTimeout(()=>$('toast').hidden=true,act?7000:4000)};
 const toast=window.toast;
 
@@ -422,7 +422,7 @@ addEventListener('keydown',e=>{if(e.key==='Escape'){if($('ask').hidden&&shelfLib
 /* ---- syncing with a home server: every device keeps everything, and the changes are joined ---- */
 // On the server a notebook is tempest/<id>/book (its name, folder and list of pages), page/<page> (the ink of
 // each) and the PDFs and pictures as they are. base/ on this device remembers what the two last agreed on.
-const updates=Updates({version:VERSION,wanted:()=>pref.get('news',true),toast,changed(){$('newer').hidden=!updates.ready;$('newer').textContent='Update to Tempest '+updates.ready},async save(){document.activeElement?.blur?.();pickNone();clearTimeout(saveT);saveT=0;if(cur&&!await put(cur))throw Error('full');pref.now()}});$('newer').onclick=()=>updates.now();
+const updates=Updates({version:VERSION,wanted:()=>pref.get('news',true),toast,async save(){document.activeElement?.blur?.();pickNone();clearTimeout(saveT);saveT=0;if(cur&&!await put(cur))throw Error('full');pref.now()}});
 const newsWord=()=>{$('news').textContent='Look for new versions on GitHub: '+(pref.get('news',true)?'on':'off')};$('news').onclick=()=>{pref.set('news',!pref.get('news',true));newsWord()};
 const Sy={s:null,state:'',at:0,seen:new Map(),line:Promise.resolve()};
 const LOCAL=['at','used','cover','copied','pushed','changed_'],enc=v=>new TextEncoder().encode(JSON.stringify(v)),dec=b=>JSON.parse(new TextDecoder().decode(b));

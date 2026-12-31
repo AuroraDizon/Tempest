@@ -31,7 +31,7 @@ h1{font:400 44px/1 Fell,Garamond,serif;margin:0}
 #books .x{position:absolute;right:-8px;bottom:14px;color:var(--soft)}
 #bin{display:block;width:100%;text-align:start;color:var(--soft);padding-inline:0;margin-top:34px}
 #news{color:var(--soft);font-size:16px;padding-inline:0}
-#newer{margin-top:22px;display:block}
+
 #where{color:var(--soft);font-size:16px;margin-top:44px}
 
 #desk{position:fixed;inset:0}
@@ -146,3 +146,6 @@ h1{font:400 44px/1 Fell,Garamond,serif;margin:0}
 @media(prefers-reduced-motion:reduce){.liblist,[data-lib=fold] .libicon{transition:none!important}}
 @media(max-width:600px){#readin,#readout{display:none}#readcopy{padding-inline:14px}}
 .choices [aria-pressed=true]{color:var(--accent)}.warps small{display:block;color:var(--soft);font-size:16px}.warps h3{font-weight:400;color:var(--soft);margin:14px 0 2px;font-size:18px}#warppic{display:block;max-width:100%;max-height:52vh;margin:auto;background:#fbfaf6;border-radius:3px}.turn{justify-content:center!important;align-items:center}
+/* news of a new version (update.js) */
+#newver{margin-left:auto}#newver+#sync{margin-left:0}#newver.news{color:var(--accent);border-color:var(--accent)}@media(max-width:600px){#newver:not(.news){font-size:0;width:44px;padding:0}#newver:not(.news)::before{content:"\21bb";font-size:21px}}
+dialog.ask{border:1px solid var(--line);border-radius:14px;background:var(--bg);color:var(--ink);padding:22px 26px;width:min(460px,90vw);font:inherit;box-shadow:0 20px 60px rgba(0,0,0,.5)}dialog.ask::backdrop{background:rgba(0,0,0,.45)}dialog.ask h2{font-weight:400;margin:0 0 12px}dialog.ask .row{display:flex;gap:8px;margin-top:16px}
