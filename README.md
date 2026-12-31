@@ -15,7 +15,7 @@ A PDF notebook for your pen, on Android and Windows. Made by Nox Requiem.
 - Shows the PDFs in a home server's library, to read or to write on a copy, sorted in folders by dragging and searched by their typed words
 - "Time warp": earlier versions of every notebook, so you can go back
 
-Everything stays on your own devices. If you want the same notebooks on several of them, one Windows PC at home can sync them: turn on "Use this PC to sync my devices" there, and the others find it on your home network. [Gravity](https://github.com/AuroraDizon/SollessSync), a small server program for Linux, does the same. Either way, that computer passes along locked data. [Neptune](https://github.com/AuroraDizon/Neptune), the novel-writing app, can show your notebooks beside the page.
+Everything stays on your own devices. If you want the same notebooks on several of them, one Windows PC at home can sync them: turn on "Use this PC to sync my devices" there, and the others find it on your home network. [Gravity](https://github.com/AuroraDizon/Gravity), a small server program for Linux, does the same. Either way, that computer passes along locked data. [Neptune](https://github.com/AuroraDizon/Neptune), the novel-writing app, can show your notebooks beside the page.
 
 <img src="docs/tempest-pens.webp" width="800" alt="Loops written with six pens, from a hairline copperplate to a broad chisel tip">
 
