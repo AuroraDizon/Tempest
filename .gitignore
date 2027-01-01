@@ -17,3 +17,4 @@
 /test/cls/
 /*.png
 /r-*.pdf
+__pycache__/

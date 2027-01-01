@@ -4,7 +4,7 @@ The pages in `web/` are shared by both apps. The Go files here are the Windows a
 
 **Windows** (needs Go and Python 3):
 
-    python3 tools/winres.py tempest.ico 1.7.3
+    python3 tools/winres.py tempest.ico 1.7.4
     GOOS=windows GOARCH=amd64 go build -trimpath -ldflags "-H windowsgui" -o Tempest.exe .
 
 **Android** (Windows or Linux; needs Python 3, a JDK, and build tools 35 and platform android-35 from the Android SDK):

@@ -228,7 +228,7 @@ func (s *Server) ServeHTTP(w http.ResponseWriter, r *http.Request) {
 	}
 	if r.URL.Path == "/" {
 		w.Header().Set("Content-Type", "text/plain; charset=utf-8")
-		io.WriteString(w, "Gravity is running. Type this address under Sync in Tempest or Neptunia.\n")
+		io.WriteString(w, "Gravity is running. Type this address under Sync in Tempest or Neptuna.\n")
 		return
 	}
 	parts := strings.Split(strings.TrimPrefix(r.URL.Path, "/"), "/")
