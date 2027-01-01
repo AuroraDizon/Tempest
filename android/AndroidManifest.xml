@@ -1,6 +1,6 @@
 <?xml version="1.0" encoding="utf-8"?>
 <manifest xmlns:android="http://schemas.android.com/apk/res/android"
-    package="app.solless.tempest" android:versionCode="11" android:versionName="1.7.2">
+    package="app.solless.tempest" android:versionCode="12" android:versionName="1.7.3">
     <uses-sdk android:minSdkVersion="29" android:targetSdkVersion="35" />
     <!-- For syncing with a home server, if one is set up, and for ML Kit, which reads handwriting (build.py adds what it needs). What is sent is locked by the app itself, so the server needs no https. -->
     <uses-permission android:name="android.permission.INTERNET" />
